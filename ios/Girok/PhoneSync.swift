@@ -29,7 +29,7 @@ struct PhoneSync: View {
         .sheet(isPresented: $scanning) {
             CodeScanner { text in
                 scanning = false
-                connect(SyncAccount(pairingLink: text), problem: "That isn’t a Girok sync code.")
+                finish(sync.connect(SyncAccount(pairingLink: text), invalid: "That isn’t a Girok sync code."))
             }
             .ignoresSafeArea()
         }
@@ -51,7 +51,7 @@ struct PhoneSync: View {
                 .autocorrectionDisabled()
             SecureField("Sync key", text: $key)
             Button("Connect") {
-                connect(SyncAccount(address: address, key: key), problem: "Enter an address that starts with https://.")
+                finish(sync.connect(SyncAccount(address: address, key: key)))
             }
             .disabled(address.isEmpty || key.isEmpty)
         } footer: {
@@ -63,13 +63,7 @@ struct PhoneSync: View {
     private func connected(_ account: SyncAccount) -> some View {
         Section {
             LabeledContent("Server", value: account.server.host() ?? account.server.absoluteString)
-            LabeledContent("Status") {
-                switch sync.status {
-                case .off, .syncing: Text("Syncing…")
-                case .upToDate(let date): Text("Up to date at \(date.formatted(date: .omitted, time: .shortened))")
-                case .failed(let message): Text(message).foregroundStyle(.red)
-                }
-            }
+            SyncStatusRow(status: sync.status)
             Button("Sync Now") { sync.syncNow() }
         }
         Section {
@@ -82,18 +76,9 @@ struct PhoneSync: View {
         }
     }
 
-    private func connect(_ account: SyncAccount?, problem message: String) {
-        guard let account else {
-            problem = message
-            return
-        }
-        do {
-            try sync.connect(account)
-            key = ""
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+    private func finish(_ problem: String?) {
+        self.problem = problem
+        if problem == nil { key = "" }
     }
 }
 

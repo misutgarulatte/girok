@@ -49,21 +49,14 @@ struct GirokApp: App {
                     .disabled(!library.ready)
                 }
             }
-            .alert("Could Not Move Note to Trash", isPresented: Binding(
-                get: { library.deleteError != nil },
-                set: { if !$0 { library.deleteError = nil } }
-            )) {
-                Button("OK", role: .cancel) { library.deleteError = nil }
+            .alert("Could Not Move Note to Trash", isPresented: Binding(isPresent: $library.deleteError)) {
+                Button("OK", role: .cancel) {}
             } message: {
                 Text(library.deleteError ?? "")
             }
             .onAppear { delegate.library = library }
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-                library.updateToday()
-            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                library.updateToday()
-                library.sync.syncNow()
+                library.becameActive()
             }
         }
         .defaultSize(width: 1000, height: 760)
@@ -124,22 +117,10 @@ struct GirokApp: App {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.background)
                 } else if !library.ready {
-                    ProgressView("Opening Notes…")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.background)
+                    OpeningNotes()
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !library.failedSaves.isEmpty {
-                    HStack {
-                        Label("Could Not Save Notes", systemImage: "exclamationmark.triangle")
-                        Spacer()
-                        Button("Retry") { library.retrySaves() }
-                    }
-                    .padding()
-                    .background(.bar)
-                }
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { SaveFailureBar(library: library) }
     }
 
     private func newNote() {
@@ -205,7 +186,7 @@ private struct NoteSidebar: View {
     private func rows(_ group: NoteGroup) -> some View {
         ForEach(group.notes) { note in
             VStack(alignment: .leading, spacing: 2) {
-                Text(note.summary.title.isEmpty ? "Untitled" : note.summary.title)
+                Text(note.summary.displayTitle)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Text(note.modified, format: .dateTime.month(.abbreviated).day())
@@ -220,7 +201,7 @@ private struct NoteSidebar: View {
             }
             .tag(note.id)
             .contextMenu {
-                pinButton(note)
+                PinButton(library: library, note: note)
                 Divider()
                 Button(action: library.create) {
                     Label("New Note", systemImage: "square.and.pencil")
@@ -232,17 +213,11 @@ private struct NoteSidebar: View {
                 trashButton(note)
             }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                pinButton(note).labelStyle(.iconOnly).tint(.accentColor)
+                PinButton(library: library, note: note).labelStyle(.iconOnly).tint(.accentColor)
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 trashButton(note).labelStyle(.iconOnly)
             }
-        }
-    }
-
-    private func pinButton(_ note: Note) -> some View {
-        Button { library.togglePin(note.id) } label: {
-            Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
         }
     }
 

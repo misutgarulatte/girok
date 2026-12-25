@@ -14,6 +14,8 @@
 		A10000000000000000000007 /* SyncSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008; };
 		A10000000000000000000006 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
 		A10000000000000000000008 /* TagFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009; };
+		A10000000000000000000009 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015; };
+		A10000000000000000000020 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015; };
 		A10000000000000000000011 /* GirokiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011; };
 		A10000000000000000000012 /* PhoneSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012; };
 		A10000000000000000000013 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013; };
@@ -35,6 +37,7 @@
 		A20000000000000000000008 /* SyncSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettings.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* TagFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagFilters.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* GirokiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GirokiOSApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000012 /* PhoneSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSync.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -50,7 +53,7 @@
 		};
 		A30000000000000000000002 /* Girok */ = {
 			isa = PBXGroup;
-			children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000006, A20000000000000000000007, A20000000000000000000008, A20000000000000000000009, A20000000000000000000005);
+			children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000006, A20000000000000000000007, A20000000000000000000008, A20000000000000000000009, A20000000000000000000015, A20000000000000000000005);
 			path = Girok;
 			sourceTree = "<group>";
 		};
@@ -115,13 +118,13 @@
 		A60000000000000000000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000005, A10000000000000000000006, A10000000000000000000007, A10000000000000000000008);
+			files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000005, A10000000000000000000006, A10000000000000000000007, A10000000000000000000008, A10000000000000000000009);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A60000000000000000000004 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A10000000000000000000011, A10000000000000000000012, A10000000000000000000019, A10000000000000000000014, A10000000000000000000015, A10000000000000000000016, A10000000000000000000017);
+			files = (A10000000000000000000011, A10000000000000000000012, A10000000000000000000019, A10000000000000000000014, A10000000000000000000015, A10000000000000000000016, A10000000000000000000017, A10000000000000000000020);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */

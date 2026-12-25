@@ -140,10 +140,13 @@ final class NoteSync: ObservableObject {
         syncNow()
     }
 
-    func connect(_ account: SyncAccount) throws {
-        try account.save()
+    // Returns what went wrong, if anything.
+    func connect(_ account: SyncAccount?, invalid: String = "Enter an address that starts with https://.") -> String? {
+        guard let account else { return invalid }
+        do { try account.save() } catch { return error.localizedDescription }
         self.account = account
         syncNow()
+        return nil
     }
 
     func disconnect() {
@@ -288,7 +291,7 @@ final class NoteSync: ObservableObject {
             await Task.yield()
             try await attempt {
                 guard let note = host.note(id), try changed(note, since: state.entries[id]) else { return true }
-                let title = note.summary.title.isEmpty ? "Untitled" : note.summary.title
+                let title = note.summary.displayTitle
                 // The server may still have the whole note.
                 guard !note.lacksImage else {
                     throw SyncFailure(message: "“\(title)” is missing an image. Replace or delete the image to sync the note.",

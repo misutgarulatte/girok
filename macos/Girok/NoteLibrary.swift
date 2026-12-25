@@ -181,6 +181,7 @@ struct NoteSummary: Decodable {
     var title = ""
     var preview = ""
     var tags: [NoteTag] = []
+    var displayTitle: String { title.isEmpty ? "Untitled" : title }
 }
 
 struct Note: Identifiable {
@@ -271,6 +272,8 @@ final class NoteLibrary: ObservableObject {
         editor.onFailure = { [weak self] error in self?.showLoadError(error) }
         editor.onRestart = { [weak self] in self?.reload() }
         editor.onEdit = { [weak self] in self?.update(from: $0) }
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)
+            .map { _ in Date.now }.assign(to: &$today)
         editor.load()
     }
 
@@ -280,7 +283,10 @@ final class NoteLibrary: ObservableObject {
         editor.load()
     }
 
-    func updateToday() { today = .now }
+    func becameActive() {
+        today = .now
+        sync.syncNow()
+    }
 
     private func showLoadError(_ error: Error) {
         ready = false
