@@ -3,9 +3,9 @@ import type { Command, EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import { commands } from './commands'
 import { activeFormats, blockStyle, formatContext } from './format-state'
+import { renderMath } from './math'
 import { insertPhotos, replacePhoto } from './media'
 import { insertTemplate, touchCommands } from './touch-commands'
-import { correctTyping, formulaPreview } from './touch-editing'
 
 const tools = { ...commands, ...touchCommands }
 type Tool = keyof typeof tools
@@ -38,6 +38,47 @@ const imageCommands: Record<string, Command> = {
     dispatch?.(state.tr.deleteSelection().scrollIntoView())
     return true
   },
+}
+
+// Autocorrect would rewrite code and formulas.
+function correctTyping(view: EditorView, relay: HTMLElement) {
+  const context = formatContext(view.state)
+  const on = context === 'text' || context === 'table'
+  const { dom } = view
+  if (view.composing || dom.getAttribute('autocorrect') === (on ? 'on' : 'off')) return
+  dom.setAttribute('autocorrect', on ? 'on' : 'off')
+  if (!view.hasFocus()) return
+  // iOS reads this setting only when focus arrives from another field.
+  relay.focus({ preventScroll: true })
+  view.focus()
+}
+
+// The note shows a formula's source while it is being edited, so its result goes above the bar.
+function formulaPreview(root: HTMLElement, editor: () => EditorView | undefined) {
+  const float = root.querySelector<HTMLElement>('#format-float')!
+  const preview = root.querySelector<HTMLElement>('#format-preview')!
+  let source: string | null = null
+  return (state: EditorState) => {
+    const formula = formatContext(state) === 'formula' ? state.selection.$from.parent : null
+    const next = formula && formula.textContent
+    if (next === source) return
+    const height = float.offsetHeight
+    source = next
+    if (!next?.trim()) {
+      preview.hidden = true
+      return
+    }
+    try {
+      preview.innerHTML = renderMath(next, !formula!.isInline)
+      // A template such as ()/() has nothing to show until it is filled in.
+      preview.hidden = !preview.querySelector('.katex-html')?.textContent?.replace(/[\s\u200b]/g, '')
+    } catch {
+      // Keep the last good result until the formula can be read again.
+    }
+    // The strip can grow over the line being typed.
+    const view = editor()
+    if (view && float.offsetHeight > height) view.dispatch(view.state.tr.scrollIntoView())
+  }
 }
 
 // The iPhone app draws the formatting bar. This tells it what applies at the cursor and carries out its buttons.
