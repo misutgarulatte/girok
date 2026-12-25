@@ -94,8 +94,8 @@ function mount(doc: Node, foldedHeadings: number[], cached?: EditorState) {
 }
 
 const nativeEditor = {
-  inspect(records: { id: string; doc: NoteJSON }[]) {
-    return records.map(({ id, doc }) => ({ id, ...describe(readNoteDocument(doc)) }))
+  inspect(docs: NoteJSON[]) {
+    return docs.map(doc => describe(readNoteDocument(doc)))
   },
   open(id: string, json: NoteJSON, foldedHeadings: number[], modified: string, tags: string[], focus: boolean) {
     otherTags = tags

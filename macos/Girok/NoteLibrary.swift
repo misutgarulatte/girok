@@ -111,7 +111,8 @@ private final class NoteStorage: NSObject {
     // Not named .json, because every .json file here is a note.
     private static let syncFile = "sync.state"
 
-    func load(completion: @escaping (Result<([Note], SyncState), Error>) -> Void) {
+    // Also returns the documents without their images, which is all the editor needs to describe them.
+    func load(completion: @escaping (Result<([Note], [[String: Any]], SyncState), Error>) -> Void) {
         perform({ folder in
             let stateURL = folder.appendingPathComponent(Self.syncFile)
             // Losing this file is harmless: the next sync compares every note again.
@@ -119,12 +120,14 @@ private final class NoteStorage: NSObject {
             let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             let images = ImageFolder(in: folder)
             var used: Set<String> = []
+            var docs: [[String: Any]] = []
             let notes = try urls.filter { $0.pathExtension == "json" }.map { url in
                 let value = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
                 guard let record = value as? [String: Any], var note = Note(record: record),
                       note.id == url.deletingPathExtension().lastPathComponent else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
+                docs.append(note.doc)
                 note.doc = try mapImages(note.doc) { src in
                     guard let name = try ImageFolder.name(src) else { return src }
                     used.insert(name)
@@ -134,7 +137,7 @@ private final class NoteStorage: NSObject {
                 return note
             }
             images.removeAll(except: used)
-            return (notes, state)
+            return (notes, docs, state)
         }, completion: completion)
     }
 
@@ -176,17 +179,9 @@ struct NoteTag: Decodable, Identifiable {
 }
 
 struct NoteSummary: Decodable {
-    let id: String
-    let title: String
-    let preview: String
-    let tags: [NoteTag]
-
-    init(id: String, title: String = "", preview: String = "", tags: [NoteTag] = []) {
-        self.id = id
-        self.title = title
-        self.preview = preview
-        self.tags = tags
-    }
+    var title = ""
+    var preview = ""
+    var tags: [NoteTag] = []
 }
 
 struct Note: Identifiable {
@@ -220,8 +215,7 @@ struct Note: Identifiable {
         pinned = false
         doc = source?.doc ?? ["type": "doc", "content": [["type": "title"]]]
         foldedHeadings = source?.foldedHeadings ?? []
-        summary = NoteSummary(id: id, title: source?.summary.title ?? "",
-                              preview: source?.summary.preview ?? "", tags: source?.summary.tags ?? [])
+        summary = source?.summary ?? NoteSummary()
     }
 
     init?(record: [String: Any]) {
@@ -235,7 +229,7 @@ struct Note: Identifiable {
         self.pinned = pinned.boolValue
         self.doc = doc
         self.foldedHeadings = foldedHeadings
-        summary = NoteSummary(id: id)
+        summary = NoteSummary()
     }
 
     static func date(_ value: String) -> Date? {
@@ -307,13 +301,11 @@ final class NoteLibrary: ObservableObject {
             switch result {
             case .failure(let error):
                 showLoadError(error)
-            case .success(let (saved, syncState)):
-                let records = saved.map { ["id": $0.id, "doc": $0.doc] as [String: Any] }
-                editor.call("return window.girokEditor.inspect(records)", arguments: ["records": records]) { [weak self] result in
+            case .success(let (saved, docs, syncState)):
+                summarize(docs) { [weak self] result in
                     guard let self else { return }
                     do {
-                        let summaries = try decode([NoteSummary].self, from: result.get())
-                        notes = Dictionary(uniqueKeysWithValues: zip(saved, summaries).map { note, summary in
+                        notes = Dictionary(uniqueKeysWithValues: zip(saved, try result.get()).map { note, summary in
                             var note = note
                             note.summary = summary
                             return (note.id, note)
@@ -330,6 +322,12 @@ final class NoteLibrary: ObservableObject {
                     }
                 }
             }
+        }
+    }
+
+    private func summarize(_ docs: [[String: Any]], completion: @escaping @MainActor (Result<[NoteSummary], Error>) -> Void) {
+        editor.call("return window.girokEditor.inspect(docs)", arguments: ["docs": docs]) { [self] result in
+            completion(Result { try decode([NoteSummary].self, from: result.get()) })
         }
     }
 
@@ -517,7 +515,8 @@ final class NoteLibrary: ObservableObject {
         if let images { editorImages.merge(images) { $1 } }
         guard var doc = metadata.removeValue(forKey: "doc") as? [String: Any],
               let foldedHeadings = metadata.removeValue(forKey: "foldedHeadings") as? [Int],
-              let summary = try? decode(NoteSummary.self, from: metadata), var note = notes[summary.id],
+              let summary = try? decode(NoteSummary.self, from: metadata),
+              let id = edit["id"] as? String, var note = notes[id],
               let modified = edit["modified"] as? String, let date = Note.date(modified) else { return }
         if images != nil { doc = mapImages(doc) { editorImages[$0] ?? $0 } }
         note.doc = doc
@@ -616,15 +615,10 @@ extension NoteLibrary: SyncHost {
 
     func inspect(_ record: [String: Any]) async throws -> Note {
         guard var note = Note(record: record) else { throw CocoaError(.fileReadCorruptFile) }
-        let value: Any = try await withCheckedThrowingContinuation { continuation in
-            editor.call("return window.girokEditor.inspect(records)",
-                        arguments: ["records": [["id": note.id, "doc": note.doc] as [String: Any]]]) {
-                continuation.resume(with: $0)
-            }
+        let summaries = try await withCheckedThrowingContinuation { continuation in
+            summarize([note.doc]) { continuation.resume(with: $0) }
         }
-        guard let summary = try decode([NoteSummary].self, from: value).first else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        guard let summary = summaries.first else { throw CocoaError(.fileReadCorruptFile) }
         note.summary = summary
         return note
     }
