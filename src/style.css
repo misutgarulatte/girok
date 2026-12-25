@@ -178,12 +178,6 @@ button, input { font: inherit; }
   color: var(--selection-text);
 }
 
-@media (max-width: 700px) {
-  .note-content {
-    padding-inline: var(--space-16);
-  }
-}
-
 .ProseMirror pre,
 .ProseMirror code,
 .math-source {
@@ -217,7 +211,7 @@ button, input { font: inherit; }
 .ProseMirror mark[data-color='purple'] { background: #e8d7ff; }
 
 .math { cursor: text; }
-.math-inline { display: inline-block; min-width: 1em; }
+.math-inline { display: inline-block; }
 .math-block { display: block; padding: var(--space-8) var(--space-12); }
 .math-block .katex-display { margin: 0; }
 .math-source { display: none; white-space: pre-wrap; }
@@ -425,7 +419,7 @@ body.sidebar-folded { grid-template-columns: 0px minmax(0, 1fr); }
 #format-bar button { min-width: 44px; height: 48px; }
 #format-bar button > svg { box-sizing: content-box; padding: 7px; border-radius: 50%; }
 #format-bar [aria-pressed='true'] > svg { background: var(--gold); color: white; }
-#format-bar .format-block { display: flex; align-items: center; width: 58px; padding-inline-start: 6px; border-inline-end: 1px solid #0000001a; }
+#format-bar .format-block { display: flex; align-items: center; width: 64px; padding-inline-start: 14px; border-inline-end: 1px solid #0000001a; }
 #format-bar .format-block > svg { padding: 0; }
 #format-bar .format-block > svg + svg { width: 14px; height: 14px; opacity: .5; }
 .format-scroll { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
