@@ -1,0 +1,3 @@
+# workerd works from its prebuilt binary, so its install script stays off.
+allowBuilds:
+  workerd: false

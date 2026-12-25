@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="description" content="A simple, keyboard-first note editor." />
+    <title>Girok</title>
+    <!-- browser-ui -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/192.png" />
+    <link rel="apple-touch-icon" href="/icons/180.png" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- /browser-ui -->
+  </head>
+  <body>
+    <!-- browser-ui -->
+    <div id="window-toolbar" role="group" aria-label="Window controls">
+        <button id="sidebar-toggle" aria-expanded="true" aria-controls="library" aria-label="Hide sidebar" title="Hide sidebar">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="1.75" y="3" width="16.5" height="14" rx="3"/><path d="M8 3v14"/>
+          </svg>
+        </button>
+        <button id="new-note" disabled aria-label="New note" aria-keyshortcuts="Meta+N" title="New note (⌘N)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5M8 12l1-3 6.5-6.5a1.4 1.4 0 0 1 2 2L11 11z"/>
+          </svg>
+        </button>
+        <button id="sync-button" aria-label="Sync" title="Sync">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/>
+          </svg>
+        </button>
+    </div>
+    <aside id="library" class="library" aria-label="Note library">
+      <nav id="notes" aria-label="Notes"></nav>
+      <section id="sidebar-tags" class="library-tags" aria-labelledby="tags-heading">
+        <div class="tag-header"><h2 id="tags-heading">Tags</h2><button id="clear-tags" aria-label="Clear tag filters" hidden>Clear</button></div>
+        <div id="tag-list"></div>
+      </section>
+    </aside>
+    <div id="storage-error" role="alert">
+      <div id="save-error" hidden>Could not save your notes. <button id="retry-save">Retry</button></div>
+      <div id="library-error" hidden></div>
+    </div>
+    <div id="format-tools"></div>
+    <dialog id="sync-dialog" class="media-dialog" aria-labelledby="sync-title">
+      <form method="dialog">
+        <h2 id="sync-title">Sync</h2>
+        <p id="sync-status" role="status"></p>
+        <label id="sync-key-label">Sync key<input id="sync-key" type="password" autocomplete="current-password" /></label>
+        <p id="sync-install" hidden>To keep Girok on this device, tap Share, then Add to Home Screen.</p>
+        <footer>
+          <button type="button" id="sync-stop">Stop Syncing</button>
+          <button type="button" id="sync-close">Close</button>
+          <button id="sync-connect">Connect</button>
+        </footer>
+      </form>
+    </dialog>
+    <!-- /browser-ui -->
+    <main class="note" tabindex="-1">
+      <div class="note-content">
+        <time></time>
+        <div id="editor"></div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

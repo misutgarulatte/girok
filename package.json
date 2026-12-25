@@ -1,0 +1,36 @@
+{
+  "name": "girok",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "macos:build": "pnpm build --mode macos && xcodebuild -project macos/Girok.xcodeproj -scheme Girok -configuration Debug -derivedDataPath build/macos build",
+    "test": "node --test tests/*.test.ts",
+    "preview": "vite preview",
+    "sync:dev": "node scripts/migrate.ts local && cf dev --port 8787",
+    "sync:deploy": "tsc && node scripts/migrate.ts live && cf deploy",
+    "sync:preview": "tsc && node scripts/migrate.ts preview && cf previews deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.4.0",
+    "fake-indexeddb": "^6.2.8",
+    "miniflare": "^5.20261217.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5"
+  },
+  "dependencies": {
+    "asciimath-parser": "^0.6.11",
+    "katex": "^0.19.1",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.1",
+    "prosemirror-inputrules": "^1.5.1",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.12",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-view": "^1.42.9"
+  }
+}

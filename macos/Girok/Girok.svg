@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>Girok shared-spine monogram</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#eee9da"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="8" width="114" height="113" rx="26" fill="#d6d1c5"/>
+  <rect x="7" y="7" width="114" height="113" rx="26" fill="url(#tile)"/>
+  <!-- The upright of 기 shares a stroke with the stepped ㄹ of 록. -->
+  <path d="M25 52H47V86 M47 52H101V32H69 M71 52V98 M71 73H102"
+        fill="none" stroke="#191919" stroke-width="10" stroke-linecap="square"
+        stroke-linejoin="miter"/>
+</svg>
