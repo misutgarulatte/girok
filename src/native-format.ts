@@ -4,41 +4,36 @@ import type { EditorView } from 'prosemirror-view'
 import { commands } from './commands'
 import { activeFormats, blockStyle, formatContext } from './format-state'
 import { renderMath } from './math'
-import { insertPhotos, replacePhoto } from './media'
+import { insertPhotos, replacePhoto, selectedImage } from './media'
 import { insertTemplate, touchCommands } from './touch-commands'
 
-const tools = { ...commands, ...touchCommands }
-type Tool = keyof typeof tools
-
-// The buttons that are only offered when they'd do something.
-const checked: Tool[] = [
-  'undo', 'redo', 'toggleInlineMath', 'toggleInlineCode', 'toggleBold', 'toggleItalic', 'toggleHighlight', 'editLink', 'openLink',
-  'indentList', 'outdentList', 'insertTable', 'insertTableRow', 'insertTableColumn', 'deleteTableRow', 'deleteTableColumn', 'insertImage',
-  'fraction', 'power', 'subscript', 'root', 'sum', 'parentheses', 'braces', 'brackets', 'quotes', 'equals', 'semicolon', 'codeTab',
-  'turnIntoBody', 'turnIntoHeading', 'turnIntoSubheading', 'turnIntoMath', 'turnIntoCode', 'turnIntoBullets', 'turnIntoNumbers',
-  'toggleBlockAlignment',
-]
-
-const selectedImage = ({ selection }: EditorState) =>
-  selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection.node : null
-
 const resizeImage = (previewSize: 'small' | 'large'): Command => (state, dispatch) => {
-  if (!selectedImage(state)) return false
+  if (!selectedImage(state.selection)) return false
   const { from } = state.selection
   const tr = state.tr.setNodeAttribute(from, 'previewSize', previewSize)
   dispatch?.(tr.setSelection(NodeSelection.create(tr.doc, from)))
   return true
 }
 
-const imageCommands: Record<string, Command> = {
+const deleteImage: Command = (state, dispatch) => {
+  if (!selectedImage(state.selection)) return false
+  dispatch?.(state.tr.deleteSelection().scrollIntoView())
+  return true
+}
+
+const tools = {
+  ...commands, ...touchCommands, deleteImage,
   imageSmall: resizeImage('small'),
   imageLarge: resizeImage('large'),
-  deleteImage(state, dispatch) {
-    if (!selectedImage(state)) return false
-    dispatch?.(state.tr.deleteSelection().scrollIntoView())
-    return true
-  },
 }
+type Tool = keyof typeof tools
+
+// The buttons that are only offered when they'd do something.
+const checked: Tool[] = [
+  'undo', 'redo', 'toggleInlineMath', 'toggleInlineCode', 'toggleBold', 'toggleItalic', 'toggleHighlight', 'editLink', 'openLink',
+  'indentList', 'outdentList', 'insertTable', 'insertTableRow', 'insertTableColumn', 'deleteTableRow', 'deleteTableColumn', 'insertImage',
+  'toggleBlockAlignment', ...Object.keys(touchCommands) as (keyof typeof touchCommands)[],
+]
 
 // Autocorrect would rewrite code and formulas.
 function correctTyping(view: EditorView, relay: HTMLElement) {
@@ -113,7 +108,7 @@ export function mountNativeFormat(editor: () => EditorView | undefined) {
       const view = editor()
       if (!view) return
       const { state } = view
-      const image = selectedImage(state)
+      const image = selectedImage(state.selection)
       const style = image ? 'image' : blockStyle(state) ?? 'mixed'
       const context = formatContext(state)
       const format = {
@@ -152,15 +147,13 @@ export function mountNativeFormat(editor: () => EditorView | undefined) {
   // WebKit doesn't always notice the bar, so the app reports how much of the page is covered.
   const viewport = window.visualViewport
   viewport?.addEventListener('scroll', () => document.body.style.setProperty('--visible-top', viewport.offsetTop + 'px'))
-  update()
   return {
     update,
     run(action: string) {
       if (action === 'photo' || action === 'replacePhoto') {
         picker.multiple = action === 'photo'
         picker.click()
-      } else if (action in imageCommands) run(imageCommands[action])
-      else if (action in tools) run(tools[action as Tool])
+      } else if (action in tools) run(tools[action as Tool])
     },
     covered(height: number) { document.body.style.setProperty('--visible-height', `calc(100vh - ${height}px)`) },
     finish() {
