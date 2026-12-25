@@ -2,7 +2,11 @@ import CryptoKit
 import Foundation
 import Security
 
-// What this Mac last agreed on with the server. A note that no longer matches has local edits.
+func sha256(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+// What this device last agreed on with the server. A note that no longer matches has local edits.
 struct SyncEntry: Codable {
     var rev = 0
     var doc = ""
@@ -84,19 +88,6 @@ struct SyncAccount: Equatable {
     }
 }
 
-@MainActor
-protocol SyncHost: AnyObject {
-    // Notes to upload, leaving out an untouched draft.
-    var syncableNotes: [Note] { get }
-    func note(_ id: String) -> Note?
-    // Checks a downloaded note and fills in its summary.
-    func inspect(_ record: [String: Any]) async throws -> Note
-    // Both return false when the note is being edited and has to wait.
-    func receive(_ note: Note, replacing: Note?, state: @escaping @MainActor () -> SyncState) async -> Bool
-    func drop(_ note: Note, state: @escaping @MainActor () -> SyncState) async -> Bool
-    func saveSyncState(_ state: SyncState)
-}
-
 private struct SyncFailure: LocalizedError {
     let message: String
     // Unless it concerns a single note, there's no point in trying the others.
@@ -119,7 +110,7 @@ final class NoteSync: ObservableObject {
 
     @Published private(set) var status = Status.off
     @Published private(set) var account: SyncAccount?
-    private weak var host: SyncHost?
+    private weak var host: NoteLibrary?
     private var state = SyncState()
     private var timer: Task<Void, Never>?
     private var due = Date.distantFuture
@@ -137,7 +128,7 @@ final class NoteSync: ObservableObject {
     private static let editDelay = 2.0
     private static let pollDelay = 30.0
 
-    func start(host: SyncHost, state: SyncState) {
+    func start(host: NoteLibrary, state: SyncState) {
         self.host = host
         self.state = state
         for (id, entry) in state.entries where host.note(id) == nil && !entry.deleted {
@@ -226,7 +217,7 @@ final class NoteSync: ObservableObject {
 
     private func hash(_ doc: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: doc, options: .sortedKeys)
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return sha256(data)
     }
 
     private func hash(_ note: Note) throws -> String {
@@ -265,7 +256,7 @@ final class NoteSync: ObservableObject {
             : "The sync server had a problem (\(response.statusCode)).")
     }
 
-    private func pass(_ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func pass(_ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         if state.server != account.server.absoluteString {
             // Revisions from another server mean nothing here. Deletions made there stay there.
             state = SyncState(server: account.server.absoluteString)
@@ -318,7 +309,7 @@ final class NoteSync: ObservableObject {
     }
 
     // Returns false when the change has to wait for a later pass.
-    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         let id = change.id
         // Version numbers start over when a note comes back.
         if host.note(id) == nil { docHashes[id] = nil }
@@ -410,7 +401,7 @@ final class NoteSync: ObservableObject {
         return true
     }
 
-    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         let token = UUID().uuidString.lowercased()
         var before = state.entries[id] ?? SyncEntry()
         before.sent.append(token)
