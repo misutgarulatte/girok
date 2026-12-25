@@ -54,6 +54,36 @@ const done: Command = (state, dispatch, view) => {
   return commands[parent.isInline && !parent.content.size ? 'toggleInlineMath' : 'commitMath'](state, dispatch, view)
 }
 
+// The place after the bracket that closes the code around the cursor, which can be some lines below.
+function closingBracket(state: EditorState) {
+  const source = formatContext(state) === 'code' && sourceSelection(state)
+  if (!source) return null
+  const { $to, to } = state.selection
+  let open = 0
+  for (const { 0: bracket, index } of source.textContent.slice($to.parentOffset).matchAll(/[()[\]{}]/g)) {
+    if ('([{'.includes(bracket)) open++
+    else if (open) open--
+    else return to + index + 1
+  }
+  return null
+}
+
+// The iPhone app's one button for moving on: through the places that are left, then out onto the line below.
+const nextOrLeave: Command = (state, dispatch, view) => {
+  let step: Transaction | undefined
+  // From a table's last cell, moving on would add a row.
+  if (nextPlace(state, tr => { step = tr }, view) && step && !step.docChanged) {
+    dispatch?.(step)
+    return true
+  }
+  const bracket = closingBracket(state)
+  if (bracket) {
+    dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, bracket)).scrollIntoView())
+    return true
+  }
+  return done(state, dispatch, view)
+}
+
 const styleCommands: Record<Exclude<BlockStyle, 'title' | 'body'>, CommandName> = {
   heading: 'toggleHeading', subheading: 'toggleSubheading', bullets: 'toggleBulletList', numbers: 'toggleOrderedList',
   code: 'toggleCodeBlock', math: 'toggleBlockMath',
@@ -81,7 +111,7 @@ export const turnInto = (style: Exclude<BlockStyle, 'title'>): Command => (state
 }
 
 export const touchCommands = {
-  nextPlace, done,
+  nextPlace, done, nextOrLeave,
   fraction: insertTemplate('(|)/(|)'),
   power: insertTemplate('^(|)', '(|)^(|)'),
   subscript: insertTemplate('_(|)', '(|)_(|)'),
