@@ -1,12 +1,11 @@
 import type { EditorView } from 'prosemirror-view'
-import type { Node as NoteNode } from 'prosemirror-model'
 import type { Command, NodeSelection } from 'prosemirror-state'
 import { commands } from './commands'
 import { icon } from './format-icons'
 import type { IconName } from './format-icons'
 import { activeFormats, blockStyle, formatContext } from './format-state'
 import type { BlockStyle } from './format-state'
-import { renderMath } from './math'
+import { correctTyping, fitToKeyboard, formulaPreview } from './touch-editing'
 import { insertPhotos } from './media'
 import { insertTemplate, touchCommands } from './touch-commands'
 
@@ -90,8 +89,7 @@ export function mountFormatBar(editor: () => EditorView | undefined) {
     <div id="format-menu" role="menu" hidden></div>
     <input type="file" accept="image/*" multiple hidden>
     <textarea class="format-relay" tabindex="-1" aria-hidden="true"></textarea>`
-  const float = root.querySelector<HTMLElement>('#format-float')!
-  const preview = root.querySelector<HTMLElement>('#format-preview')!
+  const showPreview = formulaPreview(root, editor)
   const scroller = root.querySelector<HTMLElement>('.format-scroll')!
   const blockButton = root.querySelector<HTMLElement>('.format-block')!
   const heading = root.querySelector('h2')!
@@ -100,7 +98,6 @@ export function mountFormatBar(editor: () => EditorView | undefined) {
   const relay = root.querySelector('textarea')!
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-action]')]
   let blockName = ''
-  let source: string | null = null
   let frame = 0
 
   picker.onchange = () => {
@@ -207,45 +204,14 @@ export function mountFormatBar(editor: () => EditorView | undefined) {
         blockButton.setAttribute('aria-label', `${label}. Change or insert a block`)
       }
       heading.textContent = context === 'table' ? 'Table' : style === 'title' ? 'Title' : 'Turn Into'
-      showPreview(context === 'formula' ? state.selection.$from.parent : null)
-      correctTyping(view, context === 'text' || context === 'table')
+      showPreview(state)
+      correctTyping(view, relay)
       if (root.dataset.context !== context) {
         root.dataset.context = context
         scroller.scrollLeft = 0
         menu.hidden = true
       }
     })
-  }
-
-  // Autocorrect would rewrite code and formulas.
-  function correctTyping(view: EditorView, on: boolean) {
-    const { dom } = view
-    if (view.composing || dom.getAttribute('autocorrect') === (on ? 'on' : 'off')) return
-    dom.setAttribute('autocorrect', on ? 'on' : 'off')
-    if (!view.hasFocus()) return
-    // iOS reads this setting only when focus arrives from another field.
-    relay.focus({ preventScroll: true })
-    view.focus()
-  }
-
-  // The note shows a formula's source while it is being edited, so its result goes above the bar.
-  function showPreview(formula: NoteNode | null) {
-    const next = formula && formula.textContent
-    if (next === source) return
-    const height = float.offsetHeight
-    source = next
-    preview.hidden = next === null
-    if (next === null) return
-    preview.dataset.empty = String(!next.trim())
-    if (!next.trim()) preview.textContent = 'Your formula appears here'
-    else try {
-      preview.innerHTML = renderMath(next, !formula!.isInline)
-    } catch {
-      // Keep the last good result until the formula can be read again.
-    }
-    // The strip can grow over the line being typed.
-    const view = editor()
-    if (view && float.offsetHeight > height) view.dispatch(view.state.tr.scrollIntoView())
   }
 
   document.querySelector('#editor')!.addEventListener('focusout', () => {
@@ -262,14 +228,7 @@ export function mountFormatBar(editor: () => EditorView | undefined) {
 
   document.querySelector('#editor')!.addEventListener('beforeinput', () => { menu.hidden = true })
 
-  // iOS slides the keyboard over the page instead of shrinking it.
-  const viewport = window.visualViewport
-  function fit() {
-    document.body.style.setProperty('--visible-height', viewport!.height + 'px')
-    document.body.style.setProperty('--visible-top', viewport!.offsetTop + 'px')
-  }
-  viewport?.addEventListener('resize', fit)
-  viewport?.addEventListener('scroll', fit)
+  fitToKeyboard()
   update()
   return { update }
 }
