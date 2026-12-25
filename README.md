@@ -42,15 +42,14 @@ pnpm cf d1 create --name girok
 pnpm cf r2 buckets create --name girok-notes
 ```
 
-Copy the database ID that the second command prints into `live` in `server/databases.ts`. Then deploy the server and give it a sync key:
+Copy the database ID that the second command prints into `live` in `server/databases.ts`. Then make a sync key and deploy the server with it:
 
 ```sh
-pnpm sync:deploy
-openssl rand -hex 32
-pnpm cf workers secrets update SYNC_KEY --worker girok --type secret_text
+(umask 077; echo "SYNC_KEY=$(openssl rand -hex 32)" > .sync-key)
+pnpm sync:deploy --secrets-file .sync-key
 ```
 
-Paste the output of `openssl` when the last command asks for a value. Anyone with this key can read and change your notes, so keep it in a password manager. Run `pnpm sync:deploy` again whenever you update Girok.
+Your sync key is the part of `.sync-key` after `SYNC_KEY=`. Git ignores the file. Anyone with this key can read and change your notes, so keep it in a password manager. Cloudflare remembers the key, so run just `pnpm sync:deploy` whenever you update Girok.
 
 ### Connect your devices
 
@@ -99,7 +98,7 @@ The editor is written in TypeScript with ProseMirror. Run `pnpm dev` to work on 
 - `pnpm test` runs the editor and library tests.
 - `pnpm build` checks TypeScript and builds the browser app and the sync server in `.cloudflare/output/`.
 - `pnpm sync:dev` runs the sync server at `localhost:8787` with a local database, along with the web app. Put `SYNC_KEY=` and at least 32 characters in `.dev.vars` first.
-- `pnpm sync:preview` deploys the current branch to an address of its own, with a separate database and bucket so it can’t touch your real notes. Create those once as `girok-preview` and `girok-notes-preview`, and put the database ID into `preview` in `server/databases.ts`.
+- `pnpm sync:preview` deploys the current branch to an address of its own, with a separate database and bucket so it can’t touch your real notes. Create those once as `girok-preview` and `girok-notes-preview`, and put the database ID into `preview` in `server/databases.ts`. Give previews a different key by adding `--secrets-file` with a file of their own, such as `.sync-key-preview`.
 - `pnpm macos:build` bundles the editor in `build/editor/dist/` and builds the SwiftUI app. To run from Xcode, first run `pnpm build --mode macos`, then open `macos/Girok.xcodeproj` and run the Girok scheme.
 
 For editing behavior, start with `src/commands.ts` and `src/keymaps.ts`. The note library lives in `src/library.ts` and `src/main.ts`. The native window and file storage live under `macos/Girok/`. The sync server is `server/worker.ts`. The rules for combining changes exist twice, in `src/sync.ts` for the web app and `macos/Girok/Sync.swift` for the Mac, so change them together. Debug builds of the Mac app read `GIROK_SYNC_SERVER` and `GIROK_SYNC_KEY` from the environment.

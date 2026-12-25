@@ -28,3 +28,4 @@ xcuserdata/
 # Local sync server
 .cloudflare
 .dev.vars
+.sync-key*
