@@ -14,6 +14,12 @@ export default defineConfig(({ mode }) => mode !== 'editor' ? { publicDir: false
     rolldownOptions: { output: { format: 'iife' } },
   },
   plugins: [{
+    // WebKit reads only the first format that KaTeX offers for each font.
+    name: 'katex-woff2-only',
+    enforce: 'pre',
+    transform: (code, id) => id.includes('katex.min.css')
+      ? code.replace(/,url\([^)]*\) format\("(?:woff|truetype)"\)/g, '') : undefined,
+  }, {
     name: 'classic-script',
     transformIndexHtml: {
       order: 'post',
