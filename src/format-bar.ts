@@ -9,8 +9,8 @@ import { correctTyping, fitToKeyboard, formulaPreview } from './touch-editing'
 import { insertPhotos } from './media'
 import { insertTemplate, touchCommands } from './touch-commands'
 
-const tools = { ...commands, ...touchCommands }
-type Tool = keyof typeof tools
+export const tools = { ...commands, ...touchCommands }
+export type Tool = keyof typeof tools
 type Action = Tool | 'panel' | 'closePanel' | 'photo' | 'symbols'
 type Control = [Action, IconName, string]
 
@@ -49,6 +49,10 @@ const inserts: Control[] = [['insertTable', 'table', 'Table'], ['photo', 'photo'
 const tableTools: Control[] = [
   addRow, addColumn, ['deleteTableRow', 'removeRow', 'Delete row'], ['deleteTableColumn', 'removeColumn', 'Delete column'],
 ]
+
+// Everything a formatting bar can do, for checking what's available at the cursor.
+export const formatActions = [...new Set([...Object.values(rows).flat(), ...blocks, ...inserts, ...tableTools]
+  .map(([action]) => action).filter((action): action is Tool => action in tools)), 'nextPlace', 'done'] as Tool[]
 
 const colors = ['Yellow', 'Green', 'Blue', 'Pink', 'Purple'] as const
 

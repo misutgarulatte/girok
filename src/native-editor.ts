@@ -6,6 +6,7 @@ import { commands } from './commands'
 import type { CommandName } from './commands'
 import { headingFoldsKey } from './heading-folds'
 import { notePreview, readNoteDocument } from './library'
+import { mountNativeFormat } from './native-format'
 import { groupedSaves, imageSender } from './native-saves'
 import { handleNoteZoom, mountNoteEditor } from './note-editor'
 import { finishTags, tagKey, tagNames, tagsIn } from './tags'
@@ -31,6 +32,12 @@ function setTimestamp(modified: string) {
   timestamp.textContent = timeFormat.format(new Date(modified))
 }
 
+let format: ReturnType<typeof mountNativeFormat> | undefined
+if (matchMedia('(pointer: coarse)').matches) {
+  document.body.classList.add('touch-editor')
+  format = mountNativeFormat(() => editor)
+}
+
 const sendImages = imageSender()
 const saves = groupedSaves(() => {
   if (!editor || !active) return
@@ -51,7 +58,8 @@ function mount(doc: Node, foldedHeadings: number[], cached?: EditorState) {
   editor = mountNoteEditor(doc, foldedHeadings, cached, () => otherTags, (_doc, _folds, contentChanged) => {
     if (contentChanged) setTimestamp(new Date().toISOString())
     saves.edited()
-  })
+  }, () => format?.update())
+  format?.update()
 }
 
 const nativeEditor = {
@@ -130,6 +138,12 @@ const nativeEditor = {
     return { doc: doc.toJSON(), foldedHeadings: [...headingFoldsKey.getState(editor.state)!.folded], summary: { id, ...describe(doc) } }
   },
   finishEditing,
+  sendEdits: saves.flush,
+  focus() { editor?.focus() },
+  finish() { format?.finish() },
+  format(action: string) { format?.run(action) },
+  insert(template: string) { format?.insert(template) },
+  covered(height: number) { format?.covered(height) },
   execute(command: CommandName) {
     if (document.querySelector('dialog[open]') && (command === 'undo' || command === 'redo')) {
       return document.execCommand(command)

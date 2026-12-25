@@ -1,7 +1,13 @@
-import AppKit
 import Combine
 import CryptoKit
 import Foundation
+#if os(macOS)
+import AppKit
+private let willTerminate = NSApplication.willTerminateNotification
+#else
+import UIKit
+private let willTerminate = UIApplication.willTerminateNotification
+#endif
 
 // Replaces the address of every image in a document.
 private func mapImages(_ node: [String: Any], _ transform: (String) throws -> String) rethrows -> [String: Any] {
@@ -74,10 +80,14 @@ private final class NoteStorage: NSObject {
     override init() {
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(finishPendingWrites),
-                                               name: NSApplication.willTerminateNotification, object: nil)
+                                               name: willTerminate, object: nil)
     }
 
     @objc private func finishPendingWrites() { queue.sync {} }
+
+    func finish(completion: @escaping @MainActor () -> Void) {
+        queue.async { DispatchQueue.main.async { completion() } }
+    }
 
     private func perform<T>(_ action: @escaping (URL) throws -> T,
                             completion: @escaping (Result<T, Error>) -> Void) {
@@ -147,9 +157,13 @@ private final class NoteStorage: NSObject {
         perform({ folder in
             let url = folder.appendingPathComponent(note.id + ".json")
             if FileManager.default.fileExists(atPath: url.path) {
+                #if os(macOS)
                 // Put the images back, so the file in the Trash is complete.
                 try JSONSerialization.data(withJSONObject: note.record).write(to: url, options: .atomic)
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                #else
+                try FileManager.default.removeItem(at: url)
+                #endif
             }
         }, completion: completion)
     }
@@ -262,11 +276,13 @@ final class NoteLibrary: ObservableObject {
     init() {
         editor.onReady = { [weak self] in self?.loadNotes() }
         editor.onFailure = { [weak self] error in self?.showLoadError(error) }
+        editor.onRestart = { [weak self] in self?.reload() }
         editor.onEdit = { [weak self] in self?.update(from: $0) }
         editor.load()
     }
 
     func reload() {
+        ready = false
         loadError = nil
         editor.load()
     }
@@ -279,6 +295,7 @@ final class NoteLibrary: ObservableObject {
     }
 
     private func loadNotes() {
+        loadError = nil
         // The native library survives a WebKit process restart, including edits awaiting a save.
         if let selected, notes[selected] != nil {
             ready = true
@@ -364,6 +381,10 @@ final class NoteLibrary: ObservableObject {
     var groups: [NoteGroup] {
         var groups: [NoteGroup] = []
         for note in sorted where matches(note) {
+            #if os(iOS)
+            // The list is a separate screen on a phone, where an untouched draft would look like a saved note.
+            if note.id == draft { continue }
+            #endif
             let group = groupName(for: note)
             if groups.last?.id == group {
                 groups[groups.count - 1].notes.append(note)
@@ -417,12 +438,21 @@ final class NoteLibrary: ObservableObject {
                 historyIndex = recent.count - 1
             }
         }
+        #if os(macOS)
         if focusEditor { editor.webView.window?.makeFirstResponder(editor.webView) }
+        #else
+        // Focus raises the on-screen keyboard, which is only welcome in a new note.
+        let focusEditor = focusEditor && id == draft
+        if !focusEditor { editor.wantsFocus = false }
+        #endif
         editor.call("window.girokEditor.open(id, doc, foldedHeadings, modified, tags, focus)", arguments: [
             "id": id, "doc": note.doc, "foldedHeadings": note.foldedHeadings, "modified": note.timestamp,
             "tags": otherTags(than: id), "focus": focusEditor,
         ]) { [weak self] result in
             guard let self else { return }
+            #if os(iOS)
+            if focusEditor, selected == id { editor.focus() }
+            #endif
             if case .failure(let error) = result {
                 showLoadError(error)
             } else if let departingDraft, draft == departingDraft, selected != departingDraft {
@@ -524,6 +554,18 @@ final class NoteLibrary: ObservableObject {
     func finishEditing(completion: @escaping @MainActor () -> Void) {
         editor.call("window.girokEditor?.finishEditing()") { _ in completion() }
     }
+
+    #if os(iOS)
+    // iOS may stop the app at any time once it's in the background.
+    func saveForBackground() async {
+        await withCheckedContinuation { continuation in
+            // The user may come back to finish typing a tag, so this only collects the text.
+            editor.call("window.girokEditor?.sendEdits()") { [self] _ in storage.finish { continuation.resume() } }
+        }
+        await sync.finishPass()
+        await withCheckedContinuation { continuation in storage.finish { continuation.resume() } }
+    }
+    #endif
 
     private func persist(_ value: Note) {
         var note = value

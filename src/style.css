@@ -220,6 +220,10 @@ button, input { font: inherit; }
 .math[data-editing='true'] > .math-source { display: inline; }
 .math-inline[data-editing='true'] { padding: 0 var(--space-4); }
 .math-inline[data-editing='true'] > .math-source { display: block; }
+/* On a touchscreen, putting the keyboard away finishes the formula. */
+.touch-editor .ProseMirror:not(.ProseMirror-focused) .math[data-editing='true'] { background: none; }
+.touch-editor .ProseMirror:not(.ProseMirror-focused) .math[data-editing='true'] > .math-preview { display: inline; }
+.touch-editor .ProseMirror:not(.ProseMirror-focused) .math[data-editing='true'] > .math-source { display: none; }
 .math-inline[data-editing='true']:has(> .math-source > br:only-child) {
   position: relative;
   min-width: 1px;
@@ -364,6 +368,18 @@ body { --sidebar-width: clamp(150px, 24vw, 280px); display: grid; grid-template-
 #window-toolbar button { display: grid; place-items: center; width: var(--space-32); height: var(--space-32); border: none; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 #window-toolbar button:hover { background: #eee; }
 body.native-editor { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* Safari zooms in on text fields smaller than 16px. */
+html:has(.touch-editor) { font-size: 125%; }
+body.touch-editor {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: var(--visible-height, 100dvh); position: fixed; inset: var(--visible-top, 0) 0 auto;
+}
+.touch-editor #format-tools { grid-row: 2; }
+/* Centered in the space above the keyboard. */
+.touch-editor .media-dialog {
+  inset: var(--visible-top, 0px) 0 calc(100vh - var(--visible-top, 0px) - var(--visible-height, 100vh));
+  margin: auto; max-height: calc(var(--visible-height, 100vh) - 16px); overflow: auto;
+}
 .library { width: var(--sidebar-width); justify-self: end; }
 body.sidebar-folded { grid-template-columns: 0px minmax(0, 1fr); }
 
@@ -410,6 +426,8 @@ body.sidebar-folded { grid-template-columns: 0px minmax(0, 1fr); }
 }
 
 #format-float { position: absolute; inset: auto 12px 8px; max-width: 600px; margin-inline: auto; }
+/* Clear of the home indicator, unless the keyboard already covers it. */
+.touch-editor #format-float { bottom: max(8px, calc(env(safe-area-inset-bottom) - (100vh - var(--visible-height, 100vh)))); }
 #format-bar, #format-preview { background: var(--glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 2px 20px #00000024, 0 0 1px #0003; }
 #format-preview { width: fit-content; max-width: 100%; max-height: 112px; box-sizing: border-box; margin: 0 auto 8px; padding: 10px 18px; overflow: auto; border-radius: 20px; font-size: 21px; }
 #format-preview[hidden] { display: none; }

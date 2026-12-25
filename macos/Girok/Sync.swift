@@ -47,6 +47,13 @@ struct SyncAccount: Equatable {
         return server.absoluteString + "/#key=" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
     }
 
+    // Reads back what pairingLink wrote.
+    init?(pairingLink: String) {
+        let parts = pairingLink.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "#key=")
+        guard parts.count == 2, let key = parts[1].removingPercentEncoding else { return nil }
+        self.init(address: parts[0], key: key)
+    }
+
     private static let addressKey = "syncServer"
     private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.girok.app.sync"]
 
@@ -199,6 +206,21 @@ final class NoteSync: ObservableObject {
             schedule(after: again || !settled ? Self.editDelay : Self.pollDelay)
         }
     }
+
+    #if os(iOS)
+    // Sends what's waiting before the app is suspended.
+    func finishPass() async {
+        // A pass that's already running may have gone past the latest edit.
+        await passEnded()
+        guard account != nil, !Task.isCancelled else { return }
+        syncNow()
+        await passEnded()
+    }
+
+    private func passEnded() async {
+        while running, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+    }
+    #endif
 
     // MARK: - One pass
 
