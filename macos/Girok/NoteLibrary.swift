@@ -563,8 +563,13 @@ final class NoteLibrary: ObservableObject {
         storage.save(note) { [weak self] result in
             guard let self, notes[note.id]?.version == note.version else { return }
             if case .failure = result { failedSaves.insert(note.id) }
-            else { failedSaves.remove(note.id) }
+            else { clearFailedSave(note.id) }
         }
+    }
+
+    // Any change to the set, even one that has no effect, redraws the list of notes.
+    private func clearFailedSave(_ id: String) {
+        if failedSaves.contains(id) { failedSaves.remove(id) }
     }
 
     func retrySaves() {
@@ -595,7 +600,7 @@ final class NoteLibrary: ObservableObject {
 
     private func remove(_ id: String) {
         notes.removeValue(forKey: id)
-        failedSaves.remove(id)
+        clearFailedSave(id)
         if draft == id { draft = nil }
         pruneFilters()
         editor.call("window.girokEditor.discard(id, tags)", arguments: ["id": id, "tags": otherTags(than: selected)])

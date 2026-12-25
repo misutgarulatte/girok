@@ -293,6 +293,8 @@ final class NoteSync: ObservableObject {
         }
 
         for id in host.syncableNotes.map(\.id) {
+            // Comparing a note with many images takes a moment, so let the app respond in between.
+            await Task.yield()
             try await attempt {
                 guard let note = host.note(id), try changed(note, since: state.entries[id]) else { return true }
                 let title = note.summary.title.isEmpty ? "Untitled" : note.summary.title
@@ -419,7 +421,7 @@ final class NoteSync: ObservableObject {
         if response.statusCode == 200 {
             struct Written: Decodable { let rev: Int }
             if let note {
-                var entry = agreed(note, doc: try hash(note.doc), rev: try JSONDecoder().decode(Written.self, from: data).rev)
+                var entry = agreed(note, doc: try hash(note), rev: try JSONDecoder().decode(Written.self, from: data).rev)
                 entry.deleted = host.note(id) == nil
                 state.entries[id] = entry
             } else if host.note(id) == nil {
