@@ -20,6 +20,8 @@ struct SyncEntry: Codable {
 
 struct SyncState: Codable {
     var server = ""
+    // The database behind the server.
+    var library: String?
     var cursor = 0
     var entries: [String: SyncEntry] = [:]
 }
@@ -291,7 +293,18 @@ final class NoteSync: ObservableObject {
             }
         }
 
-        let (data, _) = try await call(account, "/api/changes?since=\(state.cursor)", accept: [200])
+        var (data, response) = try await call(account, "/api/changes?since=\(state.cursor)", accept: [200])
+        let library = response.value(forHTTPHeaderField: "x-library-id")
+        let newest = Int(response.value(forHTTPHeaderField: "x-library-rev") ?? "")
+        if library.map({ $0 != state.library ?? $0 }) == true || newest.map({ $0 < state.cursor }) == true {
+            // The database was reset or restored from a backup, so what was agreed on no longer holds.
+            state = SyncState(server: state.server)
+            (data, _) = try await call(account, "/api/changes?since=0", accept: [200])
+        }
+        if let library, state.library != library {
+            state.library = library
+            save()
+        }
         let changes = try JSONDecoder().decode([Change].self, from: data)
         for change in changes { try await attempt { try await reconcile(change, account, host) } }
         if settled, let last = changes.last {
@@ -361,9 +374,17 @@ final class NoteSync: ObservableObject {
             return true
         }
 
-        let (data, response) = try await call(account, "/api/notes/" + id, accept: [200, 404])
+        let (data, response) = try await call(account, "/api/notes/" + id, accept: [200, 404, 410])
         // It was deleted after the list was made. The deletion is in the next list.
         if response.statusCode == 404 { return true }
+        if response.statusCode == 410 {
+            // The server lost the text. A device that has the note uploads it again.
+            if host.note(id) != nil {
+                state.entries[id] = SyncEntry(rev: change.rev)
+                save()
+            }
+            return true
+        }
         guard let rev = Int(response.value(forHTTPHeaderField: "x-note-rev") ?? ""),
               let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let remote = try? await host.inspect(record), remote.id == id else {

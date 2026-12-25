@@ -2,12 +2,16 @@ import Foundation
 
 // Follows the rules of server/worker.ts, which has tests of its own.
 final class FakeServer: URLProtocol {
-    struct Stored { var rev: Int; var token: String; var record: [String: Any]? }
+    // A note without contents, but not deleted, comes from a restored backup.
+    struct Stored { var rev: Int; var token: String; var record: [String: Any]?; var deleted = false }
+    typealias Backup = (notes: [String: Stored], rev: Int)
 
     // Requests arrive on a thread of URLSession's.
     private static let lock = NSLock()
     private static var stored: [String: Stored] = [:]
     private static var lastRev = 0
+    // A server without the second migration doesn't have one.
+    private static var library: String?
     private static var log: [String] = []
     private static var losesReplies = false
     static let key = "test-key"
@@ -18,8 +22,29 @@ final class FakeServer: URLProtocol {
         return action()
     }
 
-    static func reset() {
-        locked { stored = [:]; lastRev = 0; log = []; losesReplies = false }
+    static func reset(identified: Bool = true) {
+        locked {
+            stored = [:]
+            lastRev = 0
+            log = []
+            losesReplies = false
+            library = identified ? UUID().uuidString : nil
+        }
+    }
+
+    static func identify() { locked { library = UUID().uuidString } }
+    static func backUp() -> Backup { locked { (stored, lastRev) } }
+    // Brings back the list of notes, but not the contents that were replaced or deleted since.
+    static func restore(_ backup: Backup) {
+        locked {
+            let contents = Set(stored.values.filter { $0.record != nil }.map(\.token))
+            stored = backup.notes.mapValues { note in
+                var note = note
+                if !contents.contains(note.token) { note.record = nil }
+                return note
+            }
+            lastRev = backup.rev
+        }
     }
 
     static func record(_ id: String) -> [String: Any]? { locked { stored[id]?.record } }
@@ -66,18 +91,21 @@ final class FakeServer: URLProtocol {
             (status, [:], try! JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed))
         }
         func change(_ id: String, _ note: Stored) -> [String: Any] {
-            ["id": id, "rev": note.rev, "token": note.token, "deleted": note.record == nil]
+            ["id": id, "rev": note.rev, "token": note.token, "deleted": note.deleted]
         }
         guard request.value(forHTTPHeaderField: "Authorization") == "Bearer " + key else { return json(401, [String: Any]()) }
         let url = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         let query = Dictionary(uniqueKeysWithValues: (url.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         if url.path == "/api/changes" {
             let since = Int(query["since"]!)!
-            return json(200, stored.filter { $0.value.rev > since }.sorted { $0.value.rev < $1.value.rev }.map(change))
+            var reply = json(200, stored.filter { $0.value.rev > since }.sorted { $0.value.rev < $1.value.rev }.map(change))
+            if let library { reply.1 = ["x-library-id": library, "x-library-rev": String(lastRev)] }
+            return reply
         }
         let id = String(url.path.dropFirst("/api/notes/".count))
         if request.httpMethod == "GET" {
-            guard let note = stored[id], let record = note.record else { return json(404, [String: Any]()) }
+            guard let note = stored[id], !note.deleted else { return json(404, [String: Any]()) }
+            guard let record = note.record else { return json(410, [String: Any]()) }
             return (200, ["x-note-rev": String(note.rev)], try! JSONSerialization.data(withJSONObject: record))
         }
         guard stored[id]?.rev ?? 0 == Int(query["base"]!)! else {
@@ -87,7 +115,7 @@ final class FakeServer: URLProtocol {
         if deletes, stored[id] == nil { return json(200, ["rev": 0]) }
         lastRev += 1
         stored[id] = Stored(rev: lastRev, token: query["token"]!,
-                            record: deletes ? nil : try! JSONSerialization.jsonObject(with: body) as? [String: Any])
+                            record: deletes ? nil : try! JSONSerialization.jsonObject(with: body) as? [String: Any], deleted: deletes)
         log.append(request.httpMethod! + " " + id)
         return losesReplies ? nil : json(200, ["rev": lastRev])
     }

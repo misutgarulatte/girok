@@ -222,14 +222,85 @@ final class SyncTests: XCTestCase {
         XCTAssertNotNil(mac.notes[id])
     }
 
-    func testAnEditIsAcceptedByAServerThatLostTheNote() async {
-        let id = await shared()
+    // MARK: - A server that was reset or restored
+
+    func testAResetServerGetsUneditedNotesBack() async {
+        _ = await shared()
         FakeServer.reset()
-        mac.write("Trip", "Pack a coat", id: id)
+        await settle()
+        assertSame(["Trip: Pack"])
+        XCTAssertEqual(FakeServer.takeWrites().count, 1, "one upload is enough")
+    }
+
+    func testChangesAfterAResetReachEveryDevice() async {
+        let id = await shared()
+        _ = await shared("Second")
         await mac.syncAll()
-        XCTAssertEqual(FakeServer.record(id).map { Device.text($0["doc"] as! [String: Any]) }, "Trip: Pack a coat")
-        XCTAssertNil(mac.problem)
-        XCTAssertEqual(mac.texts, ["Trip: Pack a coat"])
+        FakeServer.reset()
+        phone.write("New", "From the phone")
+        await phone.syncAll()
+        await settle()
+        assertSame(["New: From the phone", "Second: Pack", "Trip: Pack"])
+        XCTAssertNotNil(mac.notes[id])
+    }
+
+    func testAResetIsNoticedAfterTheNewServerHasCaughtUp() async {
+        _ = await shared()
+        FakeServer.reset()
+        for number in 1...5 { phone.write("New \(number)", "Text") }
+        await phone.syncAll()
+        await settle()
+        assertSame((1...5).map { "New \($0): Text" } + ["Trip: Pack"])
+    }
+
+    func testDifferentTextsAreBothKeptAfterAReset() async {
+        let id = await shared()
+        mac.write("Trip", "Pack a coat", id: id)
+        FakeServer.reset()
+        await settle()
+        assertSame(["Trip (conflicted copy): Pack a coat", "Trip: Pack"])
+    }
+
+    func testARestoredServerGetsNewerTextsBack() async {
+        let id = await shared()
+        _ = await shared("Kept")
+        let deleted = await shared("Deleted")
+        let backup = FakeServer.backUp()
+        mac.write("Trip", "Pack a coat", id: id)
+        mac.write("Later", "Text")
+        mac.delete(deleted)
+        await settle()
+        FakeServer.restore(backup)
+        await settle()
+        let texts = ["Kept: Pack", "Later: Text", "Trip: Pack a coat"]
+        assertSame(texts)
+
+        // Nothing is left to do, and a new device gets the same notes.
+        _ = FakeServer.takeWrites()
+        await settle()
+        XCTAssertEqual(FakeServer.takeWrites(), [])
+        let tablet = Device()
+        await tablet.start()
+        await tablet.syncAll()
+        XCTAssertEqual(tablet.texts, texts)
+    }
+
+    func testAServerThatDoesNotIdentifyItselfStillSyncs() async {
+        FakeServer.reset(identified: false)
+        mac = Device()
+        phone = Device()
+        await mac.start()
+        await phone.start()
+        let id = await shared()
+        phone.write("Trip", "Pack a coat", id: id)
+        await settle()
+        assertSame(["Trip: Pack a coat"])
+
+        // Updating the server isn't taken for a reset.
+        FakeServer.identify()
+        await settle()
+        assertSame(["Trip: Pack a coat"])
+        XCTAssertEqual(FakeServer.takeWrites(), ["PUT \(id)"])
     }
 
     // MARK: - Notes that can't be uploaded
