@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { after, before, beforeEach, test } from 'node:test'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import worker from '../server/worker.ts'
@@ -16,8 +16,12 @@ before(async () => {
     d1Databases: ['DB'], r2Buckets: ['NOTES'] }))
   platform = await cloudflare.getBindings()
   env = { ...platform, SYNC_KEY: key } as Env
-  const migration = await readFile('server/migrations/0001_notes.sql', 'utf8')
-  await platform.DB.prepare(migration.replace(/^--.*\n/gm, '')).run()
+  for (const name of (await readdir('server/migrations')).sort()) {
+    const migration = await readFile('server/migrations/' + name, 'utf8')
+    for (const statement of migration.replace(/^--.*\n/gm, '').split(';')) {
+      if (statement.trim()) await platform.DB.prepare(statement).run()
+    }
+  }
 })
 after(() => cloudflare.dispose())
 beforeEach(() => platform.DB.prepare('DELETE FROM notes').run())
@@ -53,6 +57,48 @@ test('edits and deletions are listed once for each device', async () => {
   assert.equal((await request('/api/notes/' + id)).status, 404)
   assert.equal((await changes(2))[0].deleted, true)
   assert.equal((await platform.NOTES.list({ prefix: id })).objects.length, 0)
+})
+
+test('the list of changes says which database it comes from and how far it goes', async () => {
+  const id = crypto.randomUUID()
+  await write(id, 0, 'first')
+  await write(id, 1, 'second')
+  const first = (await request('/api/changes?since=2')).headers
+  assert.match(first.get('x-library-id')!, /^[0-9a-f]{32}$/)
+  assert.equal(first.get('x-library-rev'), '2', 'also when nothing is new')
+  await platform.DB.prepare('DELETE FROM notes').run()
+  const second = (await request('/api/changes')).headers
+  assert.equal(second.get('x-library-id'), first.get('x-library-id'))
+  assert.equal(second.get('x-library-rev'), '0')
+})
+
+test('a note whose contents are gone differs from a deleted one, and can be written again', async () => {
+  const id = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  await write(id, 0, 'first', token)
+  await platform.NOTES.delete(`${id}/${token}`)
+  assert.equal((await request('/api/notes/' + id)).status, 410)
+  await write(id, 1, 'again')
+  assert.equal(await (await request('/api/notes/' + id)).text(), 'again')
+  await write(id, 2)
+  assert.equal((await request('/api/notes/' + id)).status, 404)
+})
+
+test('a write between looking up a note and reading it is followed', async () => {
+  const id = crypto.randomUUID()
+  await write(id, 0, 'first')
+  let raced = false
+  const NOTES = { get: async (name: string) => {
+    if (!raced) {
+      raced = true
+      await write(id, 1, 'second')
+    }
+    return platform.NOTES.get(name)
+  } }
+  const reply = await worker.fetch(new Request('https://girok.test/api/notes/' + id,
+    { headers: { authorization: 'Bearer ' + key } }), { ...env, NOTES } as Env)
+  assert.equal(await reply.text(), 'second')
+  assert.equal(reply.headers.get('x-note-rev'), '2')
 })
 
 test('a write based on an old revision is refused with the current one', async () => {

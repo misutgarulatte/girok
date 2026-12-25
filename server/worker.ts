@@ -19,8 +19,8 @@ export interface Env {
 const maxNoteBytes = 25 * 1024 * 1024
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-function reply(status: number, body: unknown) {
-  return Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } })
 }
 
 async function authorized(request: Request, key: string) {
@@ -44,8 +44,11 @@ async function handle(request: Request, env: Env) {
   if (url.pathname === '/api/changes' && request.method === 'GET') {
     const since = Number(url.searchParams.get('since') ?? 0)
     if (!Number.isSafeInteger(since)) return reply(400, { error: 'Invalid cursor' })
+    // Devices compare these with what they saw before, to notice a database that was reset or restored.
+    const library = await env.DB.prepare('SELECT id, (SELECT COALESCE(MAX(rev), 0) FROM notes) AS rev FROM library')
+      .first<{ id: string; rev: number }>()
     const { results } = await env.DB.prepare('SELECT * FROM notes WHERE rev > ? ORDER BY rev').bind(since).all<Row>()
-    return reply(200, results.map(describe))
+    return reply(200, results.map(describe), { 'x-library-id': library!.id, 'x-library-rev': String(library!.rev) })
   }
 
   const id = url.pathname.match(/^\/api\/notes\/([^/]+)$/)?.[1]
@@ -53,12 +56,18 @@ async function handle(request: Request, env: Env) {
   const find = () => env.DB.prepare('SELECT * FROM notes WHERE id = ?').bind(id).first<Row>()
 
   if (request.method === 'GET') {
-    const row = await find()
-    const object = row && !row.deleted ? await env.NOTES.get(`${id}/${row.token}`) : null
-    if (!row || !object) return reply(404, { error: 'Not found' })
-    return new Response(object.body, { headers: {
-      'content-type': 'application/json', 'cache-control': 'no-store', 'x-note-rev': String(row.rev),
-    } })
+    let missing = ''
+    while (true) {
+      const row = await find()
+      if (!row || row.deleted) return reply(404, { error: 'Not found' })
+      const object = await env.NOTES.get(`${id}/${row.token}`)
+      if (object) return new Response(object.body, { headers: {
+        'content-type': 'application/json', 'cache-control': 'no-store', 'x-note-rev': String(row.rev),
+      } })
+      // A write in between replaces the contents. If there was none, a restored database refers to contents that are gone.
+      if (row.token === missing) return reply(410, { error: 'Contents are missing' })
+      missing = row.token
+    }
   }
 
   if (request.method !== 'PUT' && request.method !== 'DELETE') return reply(405, { error: 'Method not allowed' })
