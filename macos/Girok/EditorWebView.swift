@@ -60,7 +60,7 @@ private final class EditorMessages: NSObject, WKScriptMessageHandler {
 final class EditorHost: NSObject, WKNavigationDelegate, WKUIDelegate {
     nonisolated static let pageURL: URL = {
         guard let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "dist") else {
-            fatalError("Bundled editor is missing. Run pnpm build --mode macos before building the macOS app.")
+            fatalError("Bundled editor is missing. Run pnpm build before building the app.")
         }
         return page
     }()
@@ -152,16 +152,10 @@ final class EditorHost: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let colors = [
-            "--tag-active-bg": cssColor(.activeTagBackground),
-            "--math-source-bg": cssColor(.blue.opacity(0.10)),
-        ]
         call("""
-            for (const [name, color] of Object.entries(colors)) {
-                document.documentElement.style.setProperty(name, color)
-            }
+            document.documentElement.style.setProperty('--math-source-bg', color)
             return typeof window.girokEditor?.open === 'function'
-            """, arguments: ["colors": colors]) { [weak self] result in
+            """, arguments: ["color": cssColor(.blue.opacity(0.10))]) { [weak self] result in
             switch result {
             case .success(let value) where value as? Bool == true:
                 #if os(iOS)

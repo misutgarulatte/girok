@@ -24,7 +24,6 @@
   --type-title-1: 1.375rem;
   --line-title-1: 1.625rem;
 
-  --space-2: 2px;
   --space-4: 4px;
   --space-8: 8px;
   --space-12: 12px;
@@ -37,13 +36,12 @@
   --selection-text: #172b4d;
   --source-bg: #f2f2f4;
   --math-source-bg: #e9f2fb;
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-family: -apple-system, 'Helvetica Neue', sans-serif;
   color: #262626;
   background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
@@ -51,15 +49,17 @@
 }
 
 body {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100vh;
+  margin: 0;
   font-size: var(--type-body);
   line-height: var(--line-body);
-  margin: 0;
 }
 
 button, input { font: inherit; }
 
 .note {
-  min-height: 0;
   overflow-y: auto;
 }
 
@@ -255,9 +255,8 @@ button, input { font: inherit; }
 .table-edge:hover::before, .table-edge:focus-visible::before,
 .ProseMirror-focused .note-table[data-caret-side='left'] > .table-edge[data-side='left']::before,
 .ProseMirror-focused .note-table[data-caret-side='right'] > .table-edge[data-side='right']::before { background: var(--caret-color); }
-.ProseMirror table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 .ProseMirror td,
-.ProseMirror th { border: 1px solid #d7d7dc; padding: var(--space-8) var(--space-12); vertical-align: top; position: relative; min-width: 48px; }
+.ProseMirror th { border: 1px solid #d7d7dc; padding: var(--space-8) var(--space-12); min-width: 48px; }
 
 .ProseMirror a { color: #996900; text-decoration: underline; cursor: pointer; }
 .ProseMirror img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
@@ -289,7 +288,7 @@ button, input { font: inherit; }
 .media-dialog::backdrop { background: #0003; }
 .media-dialog h2 { margin: 0 0 var(--space-16); text-align: center; font-size: var(--type-body); line-height: var(--line-body); font-weight: 600; }
 .media-dialog label { display: block; margin-bottom: var(--space-16); color: #555; }
-.media-dialog input:is([type='text'], [type='password']) { display: block; width: 100%; margin-top: var(--space-4); padding: var(--space-8); border: 1px solid #ddd; border-radius: 6px; background: white; color: #222; }
+.media-dialog input[type='text'] { display: block; width: 100%; margin-top: var(--space-4); padding: var(--space-8); border: 1px solid #ddd; border-radius: 6px; background: white; color: #222; }
 .media-dialog fieldset { border: 0; margin: 0; padding: 0; }
 .media-dialog legend { padding: 0; color: #555; }
 .media-dialog fieldset label { display: inline-flex; align-items: center; gap: var(--space-4); margin: var(--space-4) var(--space-16) 0 0; }
@@ -300,7 +299,6 @@ button, input { font: inherit; }
 .media-dialog button:has(+ button + button) { margin-right: auto; }
 .media-dialog button:last-child { background: var(--caret-color); }
 
-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: 100vh; }
 .ProseMirror .note-tag {
   display: inline-block;
   max-width: 100%;
@@ -313,16 +311,12 @@ body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: 10
   font-weight: normal;
   font-style: normal;
 }
-.tag-suggestions { box-sizing: border-box; position: fixed; z-index: 2; background: white; border: 1px solid #ddd; border-radius: 7px; box-shadow: 0 3px 12px #0002; padding: var(--space-4); max-height: 35vh; max-width: 90vw; overflow: auto; }
+.tag-suggestions { position: fixed; z-index: 2; background: white; border: 1px solid #ddd; border-radius: 7px; box-shadow: 0 3px 12px #0002; padding: var(--space-4); max-height: 35vh; max-width: 90vw; overflow: auto; }
 .tag-suggestions [role='option'] { padding: var(--space-4) var(--space-8); cursor: pointer; overflow-wrap: anywhere; }
 .tag-suggestions [aria-selected='true'] { background: var(--selection-bg); color: var(--selection-text); border-radius: 4px; }
 /* Safari zooms in on text fields smaller than 16px. */
 html:has(.touch-editor) { font-size: 125%; }
-body.touch-editor {
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
-  height: var(--visible-height, 100dvh); position: fixed; inset: var(--visible-top, 0) 0 auto;
-}
-.touch-editor #format-tools { grid-row: 2; }
+body.touch-editor { height: var(--visible-height, 100dvh); position: fixed; inset: var(--visible-top, 0) 0 auto; }
 /* Centered in the space above the keyboard. */
 .touch-editor .media-dialog {
   inset: var(--visible-top, 0px) 0 calc(100vh - var(--visible-top, 0px) - var(--visible-height, 100vh));
@@ -332,11 +326,16 @@ body.touch-editor {
 #format-tools { display: none; position: relative; z-index: 2; color: #1c1c1e; -webkit-user-select: none; user-select: none; }
 body:has(.ProseMirror-focused, .format-relay:focus) #format-tools { display: block; }
 
-#format-float { position: absolute; inset: auto 12px 8px; max-width: 600px; margin-inline: auto; }
-/* Clear of the home indicator, unless the keyboard already covers it. */
-.touch-editor #format-float { bottom: max(8px, calc(env(safe-area-inset-bottom) - (100vh - var(--visible-height, 100vh)))); }
-#format-preview { background: #fffffff0; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 2px 20px #00000024, 0 0 1px #0003; }
-#format-preview { width: fit-content; max-width: 100%; max-height: 112px; box-sizing: border-box; margin: 0 auto 8px; padding: 10px 18px; overflow: auto; border-radius: 20px; font-size: 21px; }
+#format-float {
+  position: absolute; max-width: 600px; margin-inline: auto;
+  /* Clear of the home indicator, unless the keyboard already covers it. */
+  inset: auto 12px max(8px, calc(env(safe-area-inset-bottom) - (100vh - var(--visible-height, 100vh))));
+}
+#format-preview {
+  width: fit-content; max-width: 100%; max-height: 112px; margin: 0 auto 8px; padding: 10px 18px; overflow: auto;
+  border-radius: 20px; font-size: 21px;
+  background: #fffffff0; -webkit-backdrop-filter: blur(16px); box-shadow: 0 2px 20px #00000024, 0 0 1px #0003;
+}
 #format-preview[hidden] { display: none; }
 #format-preview .katex-display { margin: 0; }
 .format-relay { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
