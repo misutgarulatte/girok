@@ -295,9 +295,13 @@ export function replacePhoto(view: EditorView, file: File) {
   })
 }
 
+let reads = 0
+export const readingFiles = () => reads > 0
+
 // The note can change while a file is being read, so this also finds the selection's place again.
 function whenRead<T>(view: EditorView, selection: Selection, reading: Promise<T>, use: (value: T, target: Selection) => void) {
   const restore = remember(view, selection)
+  reads++
   reading.then(value => {
     const target = restore()
     if (target) use(value, target)
@@ -308,7 +312,7 @@ function whenRead<T>(view: EditorView, selection: Selection, reading: Promise<T>
     status.role = 'alert'
     status.textContent = 'The image could not be read. Try inserting it again.'
     view.dom.after(status)
-  })
+  }).finally(() => { reads-- })
 }
 
 const savableImage = /^image\/(png|jpeg|gif|webp|avif|bmp)$/

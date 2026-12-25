@@ -92,8 +92,11 @@ export function mountNativeFormat(editor: () => EditorView | undefined) {
   let sent = ''
   let sentFocus = ''
   let frame = 0
+  let picking = false
 
+  picker.oncancel = () => { picking = false }
   picker.onchange = () => {
+    picking = false
     const view = editor()
     const files = Array.from(picker.files ?? [])
     if (view && !picker.multiple) files.slice(0, 1).forEach(file => replacePhoto(view, file))
@@ -148,10 +151,12 @@ export function mountNativeFormat(editor: () => EditorView | undefined) {
   const viewport = window.visualViewport
   viewport?.addEventListener('scroll', () => document.body.style.setProperty('--visible-top', viewport.offsetTop + 'px'))
   return {
+    get picking() { return picking },
     update,
     run(action: string) {
       if (action === 'photo' || action === 'replacePhoto') {
         picker.multiple = action === 'photo'
+        picking = true
         picker.click()
       } else if (action in tools) run(tools[action as Tool])
     },

@@ -6,6 +6,7 @@ import type { CommandName } from './commands'
 import { editorPlugins } from './editor'
 import { headingFoldsKey } from './heading-folds'
 import { mathNodeView } from './math-view'
+import { readingFiles } from './media'
 import { mountNativeFormat } from './native-format'
 import { groupedSaves, imageSender } from './native-saves'
 import { notePreview, readNoteDocument } from './note-document'
@@ -121,7 +122,8 @@ const nativeEditor = {
   // Swaps in a version from another device, or with no document just checks that nothing would be lost.
   replace(id: string, expected: string, json: NoteJSON | null, foldedHeadings: number[], modified: string) {
     const view = id === active ? editor : undefined
-    if (view && (view.composing || document.querySelector('dialog[open]'))) return false
+    // A photo on its way in needs this view and its selection.
+    if (view && (view.composing || document.querySelector('dialog[open]') || format?.picking || readingFiles())) return false
     if (view && saves.waiting) {
       saves.flush()
       return false
