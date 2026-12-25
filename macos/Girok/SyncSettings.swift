@@ -44,7 +44,7 @@ struct SyncSettings: View {
                 if let code = qrCode(account.pairingLink) {
                     Image(nsImage: code).interpolation(.none).resizable().frame(width: 200, height: 200)
                 }
-                Text("Scan this with your phone’s camera. Anyone who has the code can read and change your notes.")
+                Text("In Girok on your iPhone or iPad, tap the sync button and scan this. Anyone who has the code can read and change your notes.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

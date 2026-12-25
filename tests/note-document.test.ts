@@ -1,28 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import 'fake-indexeddb/auto'
-import { newNote, notePreview, openLibrary, readNoteDocument } from '../src/library.ts'
+import { notePreview, readNoteDocument } from '../src/note-document.ts'
 import { schema } from '../src/schema.ts'
 
-test('an empty library saves and reloads a note', async () => {
-  const library = await openLibrary()
-  assert.equal(library.notes.size, 0)
-  const note = newNote()
-  const { ordered_list, list_item } = schema.nodes
-  const list = ordered_list.create({ order: 7 }, [
+test('a saved note reopens unchanged', () => {
+  const { title, ordered_list, list_item } = schema.nodes
+  const doc = schema.topNodeType.create(null, [title.create(), ordered_list.create({ order: 7 }, [
     list_item.create(null, schema.text('#draft Parent')),
     list_item.create({ indent: 1, orderStart: 3 }, schema.text('Child')),
-  ])
-  note.doc = schema.topNodeType.create(null, [note.doc.firstChild!, list])
-  note.foldedHeadings = [2]
-  await library.save(note)
-  const reopened = (await openLibrary()).notes.get(note.id)
-  assert.ok(reopened?.doc.eq(note.doc))
-  assert.equal(reopened.modified, note.modified)
-  assert.equal(reopened.pinned, note.pinned)
-  assert.deepEqual(reopened.foldedHeadings, note.foldedHeadings)
-  await library.remove(note.id)
-  assert.equal((await openLibrary()).notes.size, 0)
+  ])])
+  assert.ok(readNoteDocument(JSON.parse(JSON.stringify(doc))).eq(doc))
 })
 
 test('saved tag and link leaves preserve their labels in note previews', () => {

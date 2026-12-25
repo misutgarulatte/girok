@@ -3,8 +3,6 @@ import type { EditorView } from 'prosemirror-view'
 import { formatContext } from './format-state'
 import { renderMath } from './math'
 
-// Shared by the web app's formatting bar and the iPhone app's native one.
-
 // Autocorrect would rewrite code and formulas.
 export function correctTyping(view: EditorView, relay: HTMLElement) {
   const context = formatContext(view.state)
@@ -44,15 +42,4 @@ export function formulaPreview(root: HTMLElement, editor: () => EditorView | und
     const view = editor()
     if (view && float.offsetHeight > height) view.dispatch(view.state.tr.scrollIntoView())
   }
-}
-
-// iOS slides the keyboard over the page instead of shrinking it.
-export function fitToKeyboard() {
-  const viewport = window.visualViewport
-  function fit() {
-    document.body.style.setProperty('--visible-height', viewport!.height + 'px')
-    document.body.style.setProperty('--visible-top', viewport!.offsetTop + 'px')
-  }
-  viewport?.addEventListener('resize', fit)
-  viewport?.addEventListener('scroll', fit)
 }

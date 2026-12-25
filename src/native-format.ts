@@ -1,12 +1,23 @@
 import { NodeSelection } from 'prosemirror-state'
 import type { Command, EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
-import { formatActions, tools } from './format-bar'
-import type { Tool } from './format-bar'
+import { commands } from './commands'
 import { activeFormats, blockStyle, formatContext } from './format-state'
 import { insertPhotos, replacePhoto } from './media'
 import { insertTemplate, touchCommands } from './touch-commands'
 import { correctTyping, formulaPreview } from './touch-editing'
+
+const tools = { ...commands, ...touchCommands }
+type Tool = keyof typeof tools
+
+// The buttons that are only offered when they'd do something.
+const checked: Tool[] = [
+  'undo', 'redo', 'toggleInlineMath', 'toggleInlineCode', 'toggleBold', 'toggleItalic', 'toggleHighlight', 'editLink', 'openLink',
+  'indentList', 'outdentList', 'insertTable', 'insertTableRow', 'insertTableColumn', 'deleteTableRow', 'deleteTableColumn', 'insertImage',
+  'fraction', 'power', 'subscript', 'root', 'sum', 'parentheses', 'braces', 'brackets', 'quotes', 'equals', 'semicolon', 'codeTab',
+  'turnIntoBody', 'turnIntoHeading', 'turnIntoSubheading', 'turnIntoMath', 'turnIntoCode', 'turnIntoBullets', 'turnIntoNumbers',
+  'toggleBlockAlignment',
+]
 
 const selectedImage = ({ selection }: EditorState) =>
   selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection.node : null
@@ -69,7 +80,7 @@ export function mountNativeFormat(editor: () => EditorView | undefined) {
           : style === 'title' || style === 'image' ? style : context,
         style,
         active: [...activeFormats(state), ...(image ? [image.attrs.previewSize === 'small' ? 'imageSmall' : 'imageLarge'] : [])],
-        available: formatActions.filter(action => tools[action](state, undefined, view)),
+        available: checked.filter(action => tools[action](state, undefined, view)),
       }
       const json = JSON.stringify(format)
       if (json !== sent) {

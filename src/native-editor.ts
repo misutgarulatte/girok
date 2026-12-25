@@ -5,9 +5,10 @@ import type { Node } from 'prosemirror-model'
 import { commands } from './commands'
 import type { CommandName } from './commands'
 import { headingFoldsKey } from './heading-folds'
-import { notePreview, readNoteDocument } from './library'
 import { mountNativeFormat } from './native-format'
 import { groupedSaves, imageSender } from './native-saves'
+import { notePreview, readNoteDocument } from './note-document'
+import type { NoteJSON } from './note-document'
 import { handleNoteZoom, mountNoteEditor } from './note-editor'
 import { finishTags, tagKey, tagNames, tagsIn } from './tags'
 
@@ -63,10 +64,10 @@ function mount(doc: Node, foldedHeadings: number[], cached?: EditorState) {
 }
 
 const nativeEditor = {
-  inspect(records: { id: string; doc: ReturnType<Node['toJSON']> }[]) {
+  inspect(records: { id: string; doc: NoteJSON }[]) {
     return records.map(({ id, doc }) => ({ id, ...describe(readNoteDocument(doc)) }))
   },
-  open(id: string, json: ReturnType<Node['toJSON']>, foldedHeadings: number[], modified: string, tags: string[], focus: boolean) {
+  open(id: string, json: NoteJSON, foldedHeadings: number[], modified: string, tags: string[], focus: boolean) {
     otherTags = tags
     if (id !== active || !editor) {
       const cached = states.get(id)
@@ -88,7 +89,7 @@ const nativeEditor = {
     if (focus) editor!.focus()
   },
   // Swaps in a version from another device, or with no document just checks that nothing would be lost.
-  replace(id: string, expected: string, json: ReturnType<Node['toJSON']> | null, foldedHeadings: number[], modified: string) {
+  replace(id: string, expected: string, json: NoteJSON | null, foldedHeadings: number[], modified: string) {
     const view = id === active ? editor : undefined
     if (view && (view.composing || document.querySelector('dialog[open]'))) return false
     if (view && saves.waiting) {
@@ -157,6 +158,7 @@ const nativeEditor = {
 
 declare global {
   interface Window {
+    webkit?: { messageHandlers?: { editor?: { postMessage(message: unknown): void } } }
     girokEditor: typeof nativeEditor
   }
 }

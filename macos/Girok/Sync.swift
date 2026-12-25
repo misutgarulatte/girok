@@ -40,7 +40,7 @@ struct SyncAccount: Equatable {
         self.key = key
     }
 
-    // Opens the web app already connected. Browsers don't send the part after "#" to the server.
+    // What the Mac shows as a code and the iPhone app scans.
     var pairingLink: String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
