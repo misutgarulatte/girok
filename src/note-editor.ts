@@ -33,7 +33,8 @@ export function mountNoteEditor(
     state,
     ...(touch ? { scrollMargin: barMargin, scrollThreshold: barMargin, plugins: [plainTyping, tapCaret] } : {}),
     nodeViews: { math_inline: mathNodeView, math_block: mathNodeView },
-    attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true',
+    // iOS would leave Shift on when a formula or code starts, so there are no automatic capitals anywhere.
+    attributes: { autocapitalize: 'none', role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true',
       'aria-description': 'Press Escape to move focus out of the editor.', spellcheck: 'true' },
     dispatchTransaction(this: EditorView, tr: Transaction) {
       const previous = this.state

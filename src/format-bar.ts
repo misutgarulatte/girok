@@ -217,14 +217,13 @@ export function mountFormatBar(editor: () => EditorView | undefined) {
     })
   }
 
-  // Autocorrect and automatic capitals would rewrite code and formulas.
+  // Autocorrect would rewrite code and formulas.
   function correctTyping(view: EditorView, on: boolean) {
     const { dom } = view
     if (view.composing || dom.getAttribute('autocorrect') === (on ? 'on' : 'off')) return
     dom.setAttribute('autocorrect', on ? 'on' : 'off')
-    dom.setAttribute('autocapitalize', on ? 'sentences' : 'none')
     if (!view.hasFocus()) return
-    // iOS reads these settings only when focus arrives from another field.
+    // iOS reads this setting only when focus arrives from another field.
     relay.focus({ preventScroll: true })
     view.focus()
   }
