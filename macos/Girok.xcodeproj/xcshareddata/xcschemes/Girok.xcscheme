@@ -7,6 +7,14 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <!-- The tests don't run inside the app, so they never open the note library on this Mac. -->
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+      <Testables>
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A40000000000000000000003" BuildableName="GirokTests.xctest" BlueprintName="GirokTests" ReferencedContainer="container:Girok.xcodeproj"/>
+         </TestableReference>
+      </Testables>
+   </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" allowLocationSimulation="YES">
       <BuildableProductRunnable runnableDebuggingMode="0">
          <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A40000000000000000000001" BuildableName="Girok.app" BlueprintName="Girok" ReferencedContainer="container:Girok.xcodeproj"/>

@@ -107,6 +107,7 @@ The editor is written in TypeScript with ProseMirror and runs in a web view insi
 - `pnpm build` checks TypeScript and bundles the editor in `build/editor/dist/`. Run it before you build from Xcode.
 - `pnpm sync:dev` runs the sync server at `localhost:8787` with a local database. Put `SYNC_KEY=` and at least 32 characters in `.dev.vars` first.
 - `pnpm sync:preview` deploys the current branch to an address of its own, with a separate database and bucket so it can’t touch your real notes. Create those once as `girok-preview` and `girok-notes-preview`, and put the database ID into `preview` in `server/databases.ts`. Give previews a different key by adding `--secrets-file` with a file of their own, such as `.sync-key-preview`.
+- `pnpm macos:test` tests how the apps combine synced changes. Run `pnpm build` first.
 - `pnpm macos:build` and `pnpm ios:build` bundle the editor and build the apps. To run one from Xcode, open `macos/Girok.xcodeproj` and choose the **Girok** or **Girok iOS** scheme.
 
 For editing behavior, start with `src/commands.ts` and `src/keymaps.ts`. `src/native-editor.ts` connects the editor to the apps. The Mac app’s window and the note library live under `macos/Girok/`. The iOS app’s screens are in `ios/Girok/`, and it shares the Mac app’s storage, sync, and editor code. The sync server is `server/worker.ts`. The rules for combining changes are in `macos/Girok/Sync.swift`. Debug builds read `GIROK_SYNC_SERVER` and `GIROK_SYNC_KEY` from the environment.

@@ -616,16 +616,13 @@ final class NoteLibrary: ObservableObject {
     }
 }
 
-// What sync needs from the library.
-extension NoteLibrary {
-    // Leaves out an untouched draft.
+extension NoteLibrary: SyncHost {
     var syncableNotes: [Note] { notes.values.filter { $0.id != draft } }
 
     func note(_ id: String) -> Note? { notes[id] }
 
     func saveSyncState(_ state: SyncState) { storage.save(state) }
 
-    // Checks a downloaded note and fills in its summary.
     func inspect(_ record: [String: Any]) async throws -> Note {
         guard var note = Note(record: record) else { throw CocoaError(.fileReadCorruptFile) }
         let summaries = try await withCheckedThrowingContinuation { continuation in
@@ -655,7 +652,6 @@ extension NoteLibrary {
         }
     }
 
-    // Like drop, this returns false when the note is being edited and has to wait.
     func receive(_ note: Note, replacing current: Note?, state: @escaping @MainActor () -> SyncState) async -> Bool {
         let commit = { @MainActor [self] in
             var note = note

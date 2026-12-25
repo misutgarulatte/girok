@@ -102,6 +102,20 @@ private struct Change: Decodable {
     let deleted: Bool
 }
 
+// What sync needs from the note library. The tests put a simpler one in its place.
+@MainActor
+protocol SyncHost: AnyObject {
+    // Leaves out an untouched draft.
+    var syncableNotes: [Note] { get }
+    func note(_ id: String) -> Note?
+    // Checks a downloaded note and fills in its summary.
+    func inspect(_ record: [String: Any]) async throws -> Note
+    // Both return false when the note is being edited and has to wait.
+    func receive(_ note: Note, replacing current: Note?, state: @escaping @MainActor () -> SyncState) async -> Bool
+    func drop(_ note: Note, state: @escaping @MainActor () -> SyncState) async -> Bool
+    func saveSyncState(_ state: SyncState)
+}
+
 @MainActor
 final class NoteSync: ObservableObject {
     enum Status: Equatable {
@@ -110,25 +124,26 @@ final class NoteSync: ObservableObject {
 
     @Published private(set) var status = Status.off
     @Published private(set) var account: SyncAccount?
-    private weak var host: NoteLibrary?
+    private weak var host: SyncHost?
     private var state = SyncState()
     private var timer: Task<Void, Never>?
     private var due = Date.distantFuture
     private var running = false
     private var again = false
     private var docHashes: [String: (version: Int, hash: String)] = [:]
-    private let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForRequest = 60
-        return URLSession(configuration: configuration)
-    }()
+    private let session: URLSession
 
     private static let maxNoteBytes = 25 * 1024 * 1024
     private static let editDelay = 2.0
     private static let pollDelay = 30.0
 
-    func start(host: NoteLibrary, state: SyncState) {
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 60
+        session = URLSession(configuration: configuration)
+    }
+
+    func start(host: SyncHost, state: SyncState, account: SyncAccount? = .saved()) {
         self.host = host
         self.state = state
         for (id, entry) in state.entries where host.note(id) == nil && !entry.deleted {
@@ -136,7 +151,7 @@ final class NoteSync: ObservableObject {
             self.state.entries[id] = nil
             self.state.cursor = 0
         }
-        account = SyncAccount.saved()
+        self.account = account
         syncNow()
     }
 
@@ -201,8 +216,7 @@ final class NoteSync: ObservableObject {
         }
     }
 
-    #if os(iOS)
-    // Sends what's waiting before the app is suspended.
+    // Sends what's waiting, for example before iOS suspends the app.
     func finishPass() async {
         // A pass that's already running may have gone past the latest edit.
         await passEnded()
@@ -212,9 +226,8 @@ final class NoteSync: ObservableObject {
     }
 
     private func passEnded() async {
-        while running, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+        while running, !Task.isCancelled { try? await Task.sleep(nanoseconds: 20_000_000) }
     }
-    #endif
 
     // MARK: - One pass
 
@@ -259,7 +272,7 @@ final class NoteSync: ObservableObject {
             : "The sync server had a problem (\(response.statusCode)).")
     }
 
-    private func pass(_ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
+    private func pass(_ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
         if state.server != account.server.absoluteString {
             // Revisions from another server mean nothing here. Deletions made there stay there.
             state = SyncState(server: account.server.absoluteString)
@@ -312,7 +325,7 @@ final class NoteSync: ObservableObject {
     }
 
     // Returns false when the change has to wait for a later pass.
-    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
+    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
         let id = change.id
         // Version numbers start over when a note comes back.
         if host.note(id) == nil { docHashes[id] = nil }
@@ -404,7 +417,7 @@ final class NoteSync: ObservableObject {
         return true
     }
 
-    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
+    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
         let token = UUID().uuidString.lowercased()
         var before = state.entries[id] ?? SyncEntry()
         before.sent.append(token)
