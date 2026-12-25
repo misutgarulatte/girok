@@ -413,7 +413,6 @@ body.sidebar-folded { grid-template-columns: 0px minmax(0, 1fr); }
 #format-bar, #format-preview { background: var(--glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 2px 20px #00000024, 0 0 1px #0003; }
 #format-preview { width: fit-content; max-width: 100%; max-height: 112px; box-sizing: border-box; margin: 0 auto 8px; padding: 10px 18px; overflow: auto; border-radius: 20px; font-size: 21px; }
 #format-preview[hidden] { display: none; }
-#format-preview[data-empty='true'] { font-size: 14px; color: #8a8a8e; }
 #format-preview .katex-display { margin: 0; }
 #format-bar { display: flex; overflow: hidden; border-radius: 24px; }
 #format-bar button { min-width: 44px; height: 48px; }

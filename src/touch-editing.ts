@@ -27,12 +27,14 @@ export function formulaPreview(root: HTMLElement, editor: () => EditorView | und
     if (next === source) return
     const height = float.offsetHeight
     source = next
-    preview.hidden = next === null
-    if (next === null) return
-    preview.dataset.empty = String(!next.trim())
-    if (!next.trim()) preview.textContent = 'Your formula appears here'
-    else try {
+    if (!next?.trim()) {
+      preview.hidden = true
+      return
+    }
+    try {
       preview.innerHTML = renderMath(next, !formula!.isInline)
+      // A template such as ()/() has nothing to show until it is filled in.
+      preview.hidden = !preview.querySelector('.katex-html')?.textContent?.replace(/[\s\u200b]/g, '')
     } catch {
       // Keep the last good result until the formula can be read again.
     }
