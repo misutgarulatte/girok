@@ -7,6 +7,7 @@ import { editorPlugins } from './editor'
 import { headingFoldsKey } from './heading-folds'
 import { mathNodeView } from './math-view'
 import { tagSuggestions } from './tags'
+import { tapCaret } from './tap-caret'
 import { plainTyping } from './touch-commands'
 import 'katex/dist/katex.min.css'
 import 'prosemirror-tables/style/tables.css'
@@ -30,7 +31,7 @@ export function mountNoteEditor(
   }
   return new EditorView(document.querySelector('#editor')!, {
     state,
-    ...(touch ? { scrollMargin: barMargin, scrollThreshold: barMargin, plugins: [plainTyping] } : {}),
+    ...(touch ? { scrollMargin: barMargin, scrollThreshold: barMargin, plugins: [plainTyping, tapCaret] } : {}),
     nodeViews: { math_inline: mathNodeView, math_block: mathNodeView },
     attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true',
       'aria-description': 'Press Escape to move focus out of the editor.', spellcheck: 'true' },
