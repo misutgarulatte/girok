@@ -52,4 +52,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm macos:build
+      - run: pnpm macos:test
       - run: pnpm ios:build
