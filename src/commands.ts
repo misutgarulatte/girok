@@ -1,6 +1,6 @@
 import { insertTabAtEdge } from './block-edge.ts'
 import { selectProgressively } from './selection.ts'
-import { editLink, insertImageDialog, openLink, removeLink } from './media.ts'
+import { editLink, insertImageDialog, openLink } from './media.ts'
 import type { Attrs, Mark, MarkType, Node, NodeType } from 'prosemirror-model'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import type { Command, EditorState, Transaction } from 'prosemirror-state'
@@ -99,8 +99,12 @@ const toggleBlockAlignment: Command = (state, dispatch) => {
   return true
 }
 
-function formatSelection(state: EditorState, tr: Transaction, mark: Mark, toggle: boolean) {
-  const marked: { node: Node; from: number; to: number }[] = []
+interface MarkChange { remove: boolean; parts: { node: Node; from: number; to: number }[] }
+
+// What a mark would be added to, or, for a toggle that's already on everywhere, removed from.
+function markChange(state: EditorState, mark: Mark, toggle: boolean): MarkChange {
+  const add: MarkChange['parts'] = []
+  const marked: MarkChange['parts'] = []
   for (const { $from, $to } of state.selection.ranges) {
     state.doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
       if (!node.isInline) return
@@ -110,18 +114,17 @@ function formatSelection(state: EditorState, tr: Transaction, mark: Mark, toggle
       const to = Math.min(pos + node.nodeSize, $to.pos)
       if (!node.isText && (from !== pos || to !== pos + node.nodeSize)) return false
       if (toggle && mark.type.isInSet(node.marks)) marked.push({ node, from, to })
-      else if (mark.addToSet(node.marks) !== node.marks) {
-        if (node.isText) tr.addMark(from, to, mark)
-        else tr.addNodeMark(pos, mark)
-      }
+      else if (mark.addToSet(node.marks) !== node.marks) add.push({ node, from, to })
       return false
     })
   }
-  if (!tr.docChanged) {
-    for (const { node, from, to } of marked) {
-      if (node.isText) tr.removeMark(from, to, mark.type)
-      else tr.removeNodeMark(from, mark.type)
-    }
+  return add.length ? { remove: false, parts: add } : { remove: true, parts: marked }
+}
+
+function changeMarks(tr: Transaction, mark: Mark, { remove, parts }: MarkChange) {
+  for (const { node, from, to } of parts) {
+    if (remove) node.isText ? tr.removeMark(from, to, mark.type) : tr.removeNodeMark(from, mark.type)
+    else node.isText ? tr.addMark(from, to, mark) : tr.addNodeMark(from, mark)
   }
 }
 
@@ -135,7 +138,7 @@ function setHighlightColor(color: HighlightColor): Command {
     if (state.selection.empty) {
       if (state.selection.$from.parent.type.allowsMarkType(schema.marks.highlight)) tr.addStoredMark(mark)
     } else {
-      formatSelection(state, tr, mark, false)
+      changeMarks(tr, mark, markChange(state, mark, false))
     }
     dispatch(tr.scrollIntoView())
     return true
@@ -145,9 +148,13 @@ function setHighlightColor(color: HighlightColor): Command {
 function toggleInlineMark(type: MarkType, attrs?: Attrs): Command {
   return (state, dispatch) => {
     if (state.selection.empty) return toggleMark(type, attrs)(state, dispatch)
+    const mark = type.create(attrs)
+    const change = markChange(state, mark, true)
+    if (!change.parts.length) return false
+    if (!dispatch) return true
     const tr = state.tr
-    formatSelection(state, tr, type.create(attrs), true)
-    if (type === schema.marks.code && tr.docChanged) {
+    changeMarks(tr, mark, change)
+    if (type === schema.marks.code) {
       const links = new Map<number, Node>()
       for (const { $from, $to } of state.selection.ranges) {
         tr.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
@@ -158,8 +165,7 @@ function toggleInlineMark(type: MarkType, attrs?: Attrs): Command {
         tr.replaceWith(pos, pos + node.nodeSize, schema.text(node.attrs.label, node.marks))
       }
     }
-    if (!tr.docChanged) return false
-    if (dispatch) dispatch(tr.scrollIntoView())
+    dispatch(tr.scrollIntoView())
     return true
   }
 }
@@ -279,7 +285,6 @@ export const commands = {
   editLink,
   openLink,
   insertImage: insertImageDialog,
-  removeLink,
   toggleBold: toggleInlineMark(schema.marks.strong),
   toggleItalic: toggleInlineMark(schema.marks.em),
   toggleBlockAlignment,
@@ -304,8 +309,6 @@ export const commands = {
   insertTableRow,
   deleteTableRow,
   nextTableCell,
-  previousTableCell,
-  tableCellBelow,
   indentList,
   outdentList,
   tab: chainCommands(nextTableCell, insertTabAtEdge, indentList, insertTab),

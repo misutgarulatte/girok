@@ -8,7 +8,7 @@ import { schema } from '../src/schema.ts'
 import { undoInputRule } from 'prosemirror-inputrules'
 import { EdgeCaret } from '../src/block-edge.ts'
 import { editorPlugins } from '../src/editor.ts'
-import { insertImage, openLink, setLink, removeLink, mediaPlugin } from '../src/media.ts'
+import { insertImage, openLink, setLink, removeLink, mediaPlugin, readingFiles } from '../src/media.ts'
 import { linkURL, imageURL } from '../src/urls.ts'
 
 function editor(text = '', type = 'paragraph') {
@@ -258,9 +258,11 @@ test('async image paste maps text and edge carets through intervening edits', as
         { clipboardData: { files: [{ type: 'image/png', name }] } } as never, Slice.empty), true)
     }
     pasteImage('pic.png')
+    assert.equal(readingFiles(), true, 'sync has to wait')
     view.dispatch(state.tr.insertText('new ', 3))
     finish!()
     await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(readingFiles(), false)
     state.doc.check()
     assert.equal(state.doc.child(1).textContent, 'new before ')
     assert.equal(state.doc.child(2).type, schema.nodes.image)

@@ -57,8 +57,7 @@ async function handle(request: Request, env: Env) {
     const object = row && !row.deleted ? await env.NOTES.get(`${id}/${row.token}`) : null
     if (!row || !object) return reply(404, { error: 'Not found' })
     return new Response(object.body, { headers: {
-      'content-type': 'application/json', 'cache-control': 'no-store',
-      'x-note-rev': String(row.rev), 'x-note-token': row.token,
+      'content-type': 'application/json', 'cache-control': 'no-store', 'x-note-rev': String(row.rev),
     } })
   }
 

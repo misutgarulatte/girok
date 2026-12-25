@@ -57,7 +57,7 @@ export function activeFormats(state: EditorState) {
   return active
 }
 
-export type FormatContext = 'text' | 'formula' | 'code' | 'table'
+type FormatContext = 'text' | 'formula' | 'code' | 'table'
 
 // The bar offers what is useful where the cursor is.
 export function formatContext(state: EditorState): FormatContext {

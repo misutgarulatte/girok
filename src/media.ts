@@ -100,15 +100,19 @@ export const openLink: Command = (state, dispatch) => {
   return true
 }
 
+export const selectedImage = (selection: Selection | null) =>
+  selection instanceof NodeSelection && selection.node.type === schema.nodes.image ? selection.node : null
+
 export function insertImage(src: string, alt?: string, previewSize: 'large' | 'small' = 'large'): Command {
   return (state, dispatch) => {
     const url = imageURL(src)
     if (!url) return false
     if (dispatch) {
       const sel = state.selection
-      if (sel instanceof NodeSelection && sel.node.type === schema.nodes.image) {
-        const attrs = { ...sel.node.attrs, src: url, alt: alt ?? sel.node.attrs.alt, previewSize }
-        if (sel.node.hasMarkup(sel.node.type, attrs, sel.node.marks)) return true
+      const image = selectedImage(sel)
+      if (image) {
+        const attrs = { ...image.attrs, src: url, alt: alt ?? image.attrs.alt, previewSize }
+        if (image.hasMarkup(image.type, attrs, image.marks)) return true
         const tr = state.tr.setNodeMarkup(sel.from, undefined, attrs)
         dispatch(tr.setSelection(NodeSelection.create(tr.doc, sel.from)).scrollIntoView())
       } else dispatch(insertBlocks(state.tr, Fragment.from(schema.nodes.image.create({ src: url, alt: alt ?? '', previewSize })), sel.$from))
@@ -124,7 +128,7 @@ function urlDialog(kind: 'link' | 'image'): Command {
     if (!view) return false
     const target = kind === 'link' ? linkAtSelection(state) ?? plainURL(state) : null
     const range = target ?? state.selection
-    const image = kind === 'image' && state.selection instanceof NodeSelection && state.selection.node.type === schema.nodes.image ? state.selection.node : null
+    const image = kind === 'image' ? selectedImage(state.selection) : null
     const embedded = image?.attrs.src.startsWith('data:')
     const title = kind === 'link' ? (target ? 'Edit Link' : 'Add Link') : (image ? 'Edit Image' : 'Add Image')
     const dialog = document.createElement('dialog')
@@ -282,6 +286,35 @@ export function insertPhotos(view: EditorView, files: File[]) {
   insertFiles(view, files, view.state.selection, readPhoto)
 }
 
+export function replacePhoto(view: EditorView, file: File) {
+  whenRead(view, view.state.selection, readPhoto(file), (src, target) => {
+    const image = selectedImage(target)
+    if (!image) return
+    view.dispatch(view.state.tr.setSelection(target))
+    insertImage(src, file.name, image.attrs.previewSize)(view.state, view.dispatch)
+  })
+}
+
+let reads = 0
+export const readingFiles = () => reads > 0
+
+// The note can change while a file is being read, so this also finds the selection's place again.
+function whenRead<T>(view: EditorView, selection: Selection, reading: Promise<T>, use: (value: T, target: Selection) => void) {
+  const restore = remember(view, selection)
+  reads++
+  reading.then(value => {
+    const target = restore()
+    if (target) use(value, target)
+  }).catch(() => {
+    restore()
+    if (view.isDestroyed) return
+    const status = document.createElement('p')
+    status.role = 'alert'
+    status.textContent = 'The image could not be read. Try inserting it again.'
+    view.dom.after(status)
+  }).finally(() => { reads-- })
+}
+
 const savableImage = /^image\/(png|jpeg|gif|webp|avif|bmp)$/
 function pasteFiles(view: EditorView, files: File[], selection = view.state.selection) {
   return insertFiles(view, files.filter(file => savableImage.test(file.type)), selection, readImage)
@@ -289,18 +322,9 @@ function pasteFiles(view: EditorView, files: File[], selection = view.state.sele
 
 function insertFiles(view: EditorView, images: File[], selection: Selection, read: (file: File) => Promise<string>) {
   if (!images.length) return false
-  const restore = remember(view, selection)
-  void Promise.all(images.map(async file => schema.nodes.image.create({ src: await read(file), alt: file.name }))).then(nodes => {
-    const target = restore()
-    if (target) view.dispatch(insertBlocks(view.state.tr, Fragment.from(nodes), target.$from))
-  }).catch(() => {
-    restore()
-    if (!view.isDestroyed) {
-      const status = document.createElement('p')
-      status.role = 'alert'
-      status.textContent = 'The image could not be read. Try inserting it again.'
-      view.dom.after(status)
-    }
+  const reading = Promise.all(images.map(async file => schema.nodes.image.create({ src: await read(file), alt: file.name })))
+  whenRead(view, selection, reading, (nodes, target) => {
+    view.dispatch(insertBlocks(view.state.tr, Fragment.from(nodes), target.$from))
   })
   return true
 }
@@ -397,7 +421,7 @@ export const mediaPlugin = new Plugin({
     handleKeyDown(view, event) {
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return false
       const { selection } = view.state
-      if (!(selection instanceof NodeSelection) || selection.node.type !== schema.nodes.image) return false
+      if (!selectedImage(selection)) return false
       const image = view.nodeDOM(selection.from) as HTMLImageElement
       const rect = image.getBoundingClientRect()
       showImageSizeMenu(view, image, rect.left, rect.top)

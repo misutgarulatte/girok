@@ -108,6 +108,58 @@ test('formula buttons leave the cursor in the next blank', () => {
   assert.equal(source(), '(a)/(b)x sum_(i=1)^(n)', 'a name stays apart from the letter before it')
 })
 
+test('Next goes through the places that are left, then leaves', () => {
+  const next = touchCommands.nextOrLeave
+  const formula = editor(paragraph(''))
+  formula.select(3)
+  formula.run('toggleInlineMath')
+  formula.apply(touchCommands.fraction)
+  formula.apply(next)
+  assert.equal(formatContext(formula.state), 'formula', 'the denominator is still to fill')
+  formula.apply(next)
+  assert.equal(formatContext(formula.state), 'formula', 'the closing bracket comes first')
+  formula.apply(next)
+  assert.equal(formatContext(formula.state), 'text')
+  assert.equal(formula.state.doc.childCount, 2, 'an inline formula stays in its line')
+
+  const code = editor(paragraph('a'))
+  code.select(4)
+  code.run('toggleCodeBlock')
+  code.apply(touchCommands.braces)
+  code.apply(next)
+  assert.equal(formatContext(code.state), 'code')
+  code.apply(next)
+  assert.equal(blockStyle(code.state), 'body')
+  assert.equal(code.state.doc.child(1).textContent, 'a{}')
+  assert.equal(code.state.doc.childCount, 3, 'a line is added below')
+
+  const lines = editor(paragraph('if (x) {\n\nf()\n}'))
+  lines.select(12)
+  lines.run('toggleCodeBlock')
+  lines.select(12)
+  lines.apply(next)
+  assert.equal(formatContext(lines.state), 'code')
+  assert.equal(lines.state.selection.$from.parentOffset, 'if (x) {\n\nf()\n}'.length, 'the bracket on a later line comes first')
+  lines.apply(next)
+  assert.equal(blockStyle(lines.state), 'body')
+
+  const table = editor(paragraph(''))
+  table.select(3)
+  table.run('insertTable')
+  const rows = () => {
+    let count = 0
+    table.state.doc.descendants(node => { if (node.type === nodes.table_row) count++ })
+    return count
+  }
+  for (let cell = 1; cell < 4; cell++) {
+    table.apply(next)
+    assert.equal(formatContext(table.state), 'table')
+  }
+  table.apply(next)
+  assert.equal(blockStyle(table.state), 'body')
+  assert.equal(rows(), 2, 'no row is added')
+})
+
 test('formula and code buttons wrap selected text', () => {
   const e = editor(paragraph('a+b'))
   assert.ok(!e.apply(touchCommands.fraction), 'they need a formula or code')

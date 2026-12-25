@@ -54,6 +54,36 @@ const done: Command = (state, dispatch, view) => {
   return commands[parent.isInline && !parent.content.size ? 'toggleInlineMath' : 'commitMath'](state, dispatch, view)
 }
 
+// The place after the bracket that closes the code around the cursor, which can be some lines below.
+function closingBracket(state: EditorState) {
+  const source = formatContext(state) === 'code' && sourceSelection(state)
+  if (!source) return null
+  const { $to, to } = state.selection
+  let open = 0
+  for (const { 0: bracket, index } of source.textContent.slice($to.parentOffset).matchAll(/[()[\]{}]/g)) {
+    if ('([{'.includes(bracket)) open++
+    else if (open) open--
+    else return to + index + 1
+  }
+  return null
+}
+
+// The iPhone app's one button for moving on: through the places that are left, then out onto the line below.
+const nextOrLeave: Command = (state, dispatch, view) => {
+  let step: Transaction | undefined
+  // From a table's last cell, moving on would add a row.
+  if (nextPlace(state, tr => { step = tr }, view) && step && !step.docChanged) {
+    dispatch?.(step)
+    return true
+  }
+  const bracket = closingBracket(state)
+  if (bracket) {
+    dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, bracket)).scrollIntoView())
+    return true
+  }
+  return done(state, dispatch, view)
+}
+
 const styleCommands: Record<Exclude<BlockStyle, 'title' | 'body'>, CommandName> = {
   heading: 'toggleHeading', subheading: 'toggleSubheading', bullets: 'toggleBulletList', numbers: 'toggleOrderedList',
   code: 'toggleCodeBlock', math: 'toggleBlockMath',
@@ -62,7 +92,8 @@ const styleCommands: Record<Exclude<BlockStyle, 'title' | 'body'>, CommandName> 
 // Goes straight from any style to any other. The commands themselves only toggle to and from body text.
 export const turnInto = (style: Exclude<BlockStyle, 'title'>): Command => (state, dispatch, view) => {
   const steps: Transaction[] = []
-  const run = (command: Command) => command(state, tr => {
+  // Checking whether a button applies happens on every edit, so the last step isn't carried out just for that.
+  const run = (command: Command, last = false) => command(state, last && !dispatch ? undefined : tr => {
     steps.push(tr)
     state = state.apply(tr)
   }, view)
@@ -71,9 +102,9 @@ export const turnInto = (style: Exclude<BlockStyle, 'title'>): Command => (state
   if (current === 'title') return false
   if (current !== style) {
     const target = style === 'body' ? null : commands[styleCommands[style]]
-    if (!target || !run(target)) {
-      if (!current || current === 'body' || !run(commands[styleCommands[current]])) return false
-      if (target && !run(target)) return false
+    if (!target || !run(target, true)) {
+      if (!current || current === 'body' || !run(commands[styleCommands[current]], !target)) return false
+      if (target && !run(target, true)) return false
     }
   }
   if (dispatch) steps.forEach(tr => dispatch(tr))
@@ -81,7 +112,7 @@ export const turnInto = (style: Exclude<BlockStyle, 'title'>): Command => (state
 }
 
 export const touchCommands = {
-  nextPlace, done,
+  nextPlace, done, nextOrLeave,
   fraction: insertTemplate('(|)/(|)'),
   power: insertTemplate('^(|)', '(|)^(|)'),
   subscript: insertTemplate('_(|)', '(|)_(|)'),

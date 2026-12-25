@@ -2,7 +2,11 @@ import CryptoKit
 import Foundation
 import Security
 
-// What this Mac last agreed on with the server. A note that no longer matches has local edits.
+func sha256(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+// What this device last agreed on with the server. A note that no longer matches has local edits.
 struct SyncEntry: Codable {
     var rev = 0
     var doc = ""
@@ -40,11 +44,18 @@ struct SyncAccount: Equatable {
         self.key = key
     }
 
-    // Opens the web app already connected. Browsers don't send the part after "#" to the server.
+    // What the Mac shows as a code and the iPhone app scans.
     var pairingLink: String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         return server.absoluteString + "/#key=" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+    }
+
+    // Reads back what pairingLink wrote.
+    init?(pairingLink: String) {
+        let parts = pairingLink.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "#key=")
+        guard parts.count == 2, let key = parts[1].removingPercentEncoding else { return nil }
+        self.init(address: parts[0], key: key)
     }
 
     private static let addressKey = "syncServer"
@@ -77,19 +88,6 @@ struct SyncAccount: Equatable {
     }
 }
 
-@MainActor
-protocol SyncHost: AnyObject {
-    // Notes to upload, leaving out an untouched draft.
-    var syncableNotes: [Note] { get }
-    func note(_ id: String) -> Note?
-    // Checks a downloaded note and fills in its summary.
-    func inspect(_ record: [String: Any]) async throws -> Note
-    // Both return false when the note is being edited and has to wait.
-    func receive(_ note: Note, replacing: Note?, state: @escaping @MainActor () -> SyncState) async -> Bool
-    func drop(_ note: Note, state: @escaping @MainActor () -> SyncState) async -> Bool
-    func saveSyncState(_ state: SyncState)
-}
-
 private struct SyncFailure: LocalizedError {
     let message: String
     // Unless it concerns a single note, there's no point in trying the others.
@@ -112,7 +110,7 @@ final class NoteSync: ObservableObject {
 
     @Published private(set) var status = Status.off
     @Published private(set) var account: SyncAccount?
-    private weak var host: SyncHost?
+    private weak var host: NoteLibrary?
     private var state = SyncState()
     private var timer: Task<Void, Never>?
     private var due = Date.distantFuture
@@ -130,7 +128,7 @@ final class NoteSync: ObservableObject {
     private static let editDelay = 2.0
     private static let pollDelay = 30.0
 
-    func start(host: SyncHost, state: SyncState) {
+    func start(host: NoteLibrary, state: SyncState) {
         self.host = host
         self.state = state
         for (id, entry) in state.entries where host.note(id) == nil && !entry.deleted {
@@ -142,10 +140,13 @@ final class NoteSync: ObservableObject {
         syncNow()
     }
 
-    func connect(_ account: SyncAccount) throws {
-        try account.save()
+    // Returns what went wrong, if anything.
+    func connect(_ account: SyncAccount?, invalid: String = "Enter an address that starts with https://.") -> String? {
+        guard let account else { return invalid }
+        do { try account.save() } catch { return error.localizedDescription }
         self.account = account
         syncNow()
+        return nil
     }
 
     func disconnect() {
@@ -200,11 +201,26 @@ final class NoteSync: ObservableObject {
         }
     }
 
+    #if os(iOS)
+    // Sends what's waiting before the app is suspended.
+    func finishPass() async {
+        // A pass that's already running may have gone past the latest edit.
+        await passEnded()
+        guard account != nil, !Task.isCancelled else { return }
+        syncNow()
+        await passEnded()
+    }
+
+    private func passEnded() async {
+        while running, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+    }
+    #endif
+
     // MARK: - One pass
 
     private func hash(_ doc: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: doc, options: .sortedKeys)
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return sha256(data)
     }
 
     private func hash(_ note: Note) throws -> String {
@@ -243,7 +259,7 @@ final class NoteSync: ObservableObject {
             : "The sync server had a problem (\(response.statusCode)).")
     }
 
-    private func pass(_ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func pass(_ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         if state.server != account.server.absoluteString {
             // Revisions from another server mean nothing here. Deletions made there stay there.
             state = SyncState(server: account.server.absoluteString)
@@ -271,11 +287,18 @@ final class NoteSync: ObservableObject {
         }
 
         for id in host.syncableNotes.map(\.id) {
+            // Comparing a note with many images takes a moment, so let the app respond in between.
+            await Task.yield()
             try await attempt {
                 guard let note = host.note(id), try changed(note, since: state.entries[id]) else { return true }
+                let title = note.summary.displayTitle
+                // The server may still have the whole note.
+                guard !note.lacksImage else {
+                    throw SyncFailure(message: "“\(title)” is missing an image. Replace or delete the image to sync the note.",
+                                      oneNote: true)
+                }
                 let body = try JSONSerialization.data(withJSONObject: note.record)
                 guard body.count <= Self.maxNoteBytes else {
-                    let title = note.summary.title.isEmpty ? "Untitled" : note.summary.title
                     throw SyncFailure(message: "“\(title)” is too large to sync.", oneNote: true)
                 }
                 return try await publish(id, note: note, body: body, account, host)
@@ -289,7 +312,7 @@ final class NoteSync: ObservableObject {
     }
 
     // Returns false when the change has to wait for a later pass.
-    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func reconcile(_ change: Change, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         let id = change.id
         // Version numbers start over when a note comes back.
         if host.note(id) == nil { docHashes[id] = nil }
@@ -381,7 +404,7 @@ final class NoteSync: ObservableObject {
         return true
     }
 
-    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: SyncHost) async throws -> Bool {
+    private func publish(_ id: String, note: Note?, body: Data?, _ account: SyncAccount, _ host: NoteLibrary) async throws -> Bool {
         let token = UUID().uuidString.lowercased()
         var before = state.entries[id] ?? SyncEntry()
         before.sent.append(token)
@@ -392,7 +415,7 @@ final class NoteSync: ObservableObject {
         if response.statusCode == 200 {
             struct Written: Decodable { let rev: Int }
             if let note {
-                var entry = agreed(note, doc: try hash(note.doc), rev: try JSONDecoder().decode(Written.self, from: data).rev)
+                var entry = agreed(note, doc: try hash(note), rev: try JSONDecoder().decode(Written.self, from: data).rev)
                 entry.deleted = host.note(id) == nil
                 state.entries[id] = entry
             } else if host.note(id) == nil {

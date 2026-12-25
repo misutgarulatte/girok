@@ -9,7 +9,7 @@ export interface Tag { from: number; to: number; text: string }
 const draftPattern = new RegExp(String.raw`(^|[^\p{L}\p{M}\p{N}_#])(#(?:${tagBody}[-_]?)?)`, 'gu')
 export const tagKey = (text: string) => text.normalize('NFC').toLowerCase()
 
-// Share one scan of each immutable document between the sidebar and completion menu.
+// Every edit needs the tags several times: to finish and complete them, and for the list of notes.
 const cache = new WeakMap<Node, { drafts: Tag[]; committed: Tag[]; literal: { pos: number; node: Node }[] }>()
 function scan(doc: Node) {
   const cached = cache.get(doc)
@@ -22,7 +22,7 @@ function scan(doc: Node) {
     if (!block.type.contentMatch.matchType(schema.nodes.tag)) return false
     let text = ''
     block.forEach((node, offset) => {
-      const excluded = node.marks.some(mark => mark.type === schema.marks.code)
+      const excluded = schema.marks.code.isInSet(node.marks)
       if (node.type === schema.nodes.tag) {
         const from = pos + 1 + offset
         if (excluded) literal.push({ pos: from, node })
@@ -60,9 +60,9 @@ export function finishTags(tr: Transaction, keepCaretDraft = false) {
   return tr
 }
 
-export function tagNames(tags: Tag[]): string[] {
+export function tagNames(doc: Node): string[] {
   const unique = new Map<string, string>()
-  for (const { text } of tags) {
+  for (const { text } of tagsIn(doc)) {
     if (!unique.has(tagKey(text))) unique.set(tagKey(text), text)
   }
   return [...unique.values()]
@@ -76,7 +76,7 @@ export function tagCompletion(state: EditorState, otherTags: Iterable<string>) {
   if (!token) return null
   const query = tagKey(token.text)
   const names = new Map<string, string>()
-  for (const name of [...otherTags, ...tagNames(tagsIn(state.doc))]) {
+  for (const name of [...otherTags, ...tagNames(state.doc)]) {
     const normalized = tagKey(name)
     if (normalized === query) return null
     let i = 0
@@ -148,7 +148,14 @@ export function tagSuggestions(otherTags: () => Iterable<string>) {
         }))
         const rect = view.coordsAtPos(result.token.to)
         menu.style.left = Math.max(0, Math.min(rect.left, innerWidth - menu.offsetWidth)) + 'px'
-        menu.style.top = (rect.bottom + menu.offsetHeight < innerHeight ? rect.bottom : Math.max(0, rect.top - menu.offsetHeight)) + 'px'
+        // The note ends above the keyboard, which can cover the rest of the page.
+        const note = view.dom.closest('.note')!.getBoundingClientRect()
+        const above = rect.top - Math.max(0, note.top)
+        const below = Math.min(innerHeight, note.bottom) - rect.bottom
+        menu.style.maxHeight = ''
+        const under = menu.offsetHeight <= below || below >= above
+        menu.style.maxHeight = `min(35vh, ${Math.max(0, under ? below : above)}px)`
+        menu.style.top = (under ? rect.bottom : rect.top - menu.offsetHeight) + 'px'
       }
       const hide = () => { menu.hidden = true }
       view.dom.addEventListener('focus', update)

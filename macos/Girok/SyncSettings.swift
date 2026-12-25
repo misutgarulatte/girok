@@ -32,19 +32,13 @@ struct SyncSettings: View {
     @ViewBuilder
     private func connected(_ account: SyncAccount) -> some View {
         LabeledContent("Server", value: account.server.absoluteString)
-        LabeledContent("Status") {
-            switch sync.status {
-            case .off, .syncing: Text("Syncing…")
-            case .upToDate(let date): Text("Up to date at \(date.formatted(date: .omitted, time: .shortened))")
-            case .failed(let message): Text(message).foregroundStyle(.red)
-            }
-        }
+        SyncStatusRow(status: sync.status)
         if showsCode {
             VStack(spacing: 8) {
                 if let code = qrCode(account.pairingLink) {
                     Image(nsImage: code).interpolation(.none).resizable().frame(width: 200, height: 200)
                 }
-                Text("Scan this with your phone’s camera. Anyone who has the code can read and change your notes.")
+                Text("In Girok on your iPhone or iPad, tap the sync button and scan this. Anyone who has the code can read and change your notes.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -68,17 +62,8 @@ struct SyncSettings: View {
     }
 
     private func connect() {
-        guard let account = SyncAccount(address: address, key: key) else {
-            problem = "Enter an address that starts with https://."
-            return
-        }
-        do {
-            try sync.connect(account)
-            key = ""
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+        problem = sync.connect(SyncAccount(address: address, key: key))
+        if problem == nil { key = "" }
     }
 
     private func qrCode(_ text: String) -> NSImage? {

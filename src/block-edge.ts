@@ -8,7 +8,7 @@ import { schema } from './schema.ts'
 
 type Side = 'left' | 'right'
 
-function objectAt(pos: ResolvedPos, side: Side) {
+export function objectAt(pos: ResolvedPos, side: Side) {
   const node = side === 'left' ? pos.nodeAfter : pos.nodeBefore
   return node?.type === schema.nodes.table || node?.type === schema.nodes.image ? node : null
 }

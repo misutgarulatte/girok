@@ -11,7 +11,6 @@ export default defineConfig(({ mode, isPreview }) => {
       name: 'girok',
       entrypoint,
       compatibilityDate: '2026-12-01',
-      assets: { runWorkerFirst: ['/api/*'] },
       env: {
         // Without an ID, the name decides.
         DB: bindings.d1({ name: 'girok' + suffix, id: database || undefined }),
