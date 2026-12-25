@@ -25,8 +25,8 @@ beforeEach(() => platform.DB.prepare('DELETE FROM notes').run())
 const request = (path: string, init: RequestInit = {}, secret = key) =>
   worker.fetch(new Request('https://girok.test' + path, { ...init, headers: { authorization: 'Bearer ' + secret } }), env)
 
-const write = (id: string, base: number, body?: string) =>
-  request(`/api/notes/${id}?base=${base}&token=${crypto.randomUUID()}`, body === undefined ? { method: 'DELETE' } : { method: 'PUT', body })
+const write = (id: string, base: number, body?: string, token = crypto.randomUUID()) =>
+  request(`/api/notes/${id}?base=${base}&token=${token}`, body === undefined ? { method: 'DELETE' } : { method: 'PUT', body })
 const changes = async (since = 0) => (await request('/api/changes?since=' + since)).json()
 
 test('every request needs the sync key', async () => {
@@ -38,14 +38,15 @@ test('every request needs the sync key', async () => {
 
 test('edits and deletions are listed once for each device', async () => {
   const id = crypto.randomUUID()
+  const token = crypto.randomUUID()
   assert.deepEqual(await (await write(id, 0, 'first')).json(), { rev: 1 })
-  assert.deepEqual(await (await write(id, 1, 'second')).json(), { rev: 2 })
+  assert.deepEqual(await (await write(id, 1, 'second', token)).json(), { rev: 2 })
   const saved = await request('/api/notes/' + id)
   assert.equal(await saved.text(), 'second')
   assert.equal(saved.headers.get('x-note-rev'), '2')
   const [change, ...rest] = await changes()
   assert.equal(rest.length, 0)
-  assert.deepEqual(change, { id, rev: 2, token: saved.headers.get('x-note-token'), deleted: false })
+  assert.deepEqual(change, { id, rev: 2, token, deleted: false })
   assert.deepEqual(await changes(2), [])
 
   assert.deepEqual(await (await write(id, 2)).json(), { rev: 3 })
