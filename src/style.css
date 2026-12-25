@@ -336,7 +336,7 @@ body { --sidebar-width: clamp(150px, 24vw, 280px); display: grid; grid-template-
   font-weight: normal;
   font-style: normal;
 }
-.tag-suggestions { position: fixed; z-index: 2; background: white; border: 1px solid #ddd; border-radius: 7px; box-shadow: 0 3px 12px #0002; padding: var(--space-4); max-height: 35vh; max-width: 90vw; overflow: auto; }
+.tag-suggestions { box-sizing: border-box; position: fixed; z-index: 2; background: white; border: 1px solid #ddd; border-radius: 7px; box-shadow: 0 3px 12px #0002; padding: var(--space-4); max-height: 35vh; max-width: 90vw; overflow: auto; }
 .tag-suggestions [role='option'] { padding: var(--space-4) var(--space-8); cursor: pointer; overflow-wrap: anywhere; }
 .tag-suggestions [aria-selected='true'] { background: var(--selection-bg); color: var(--selection-text); border-radius: 4px; }
 #storage-error { display: none; }

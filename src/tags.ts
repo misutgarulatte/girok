@@ -148,7 +148,14 @@ export function tagSuggestions(otherTags: () => Iterable<string>) {
         }))
         const rect = view.coordsAtPos(result.token.to)
         menu.style.left = Math.max(0, Math.min(rect.left, innerWidth - menu.offsetWidth)) + 'px'
-        menu.style.top = (rect.bottom + menu.offsetHeight < innerHeight ? rect.bottom : Math.max(0, rect.top - menu.offsetHeight)) + 'px'
+        // The note ends above the keyboard, which can cover the rest of the page.
+        const note = view.dom.closest('.note')!.getBoundingClientRect()
+        const above = rect.top - Math.max(0, note.top)
+        const below = Math.min(innerHeight, note.bottom) - rect.bottom
+        menu.style.maxHeight = ''
+        const under = menu.offsetHeight <= below || below >= above
+        menu.style.maxHeight = `min(35vh, ${Math.max(0, under ? below : above)}px)`
+        menu.style.top = (under ? rect.bottom : rect.top - menu.offsetHeight) + 'px'
       }
       const hide = () => { menu.hidden = true }
       view.dom.addEventListener('focus', update)
