@@ -474,24 +474,8 @@ final class NoteLibrary: ObservableObject {
 
     func duplicate(_ id: String) {
         guard ready, notes[id] != nil, !deleting.contains(id) else { return }
-        editor.call("return window.girokEditor.snapshot(id)", arguments: ["id": id]) { [weak self] result in
-            guard let self, var source = notes[id], !deleting.contains(id) else { return }
-            do {
-                let value = try result.get()
-                if let snapshot = value as? [String: Any] {
-                    guard let doc = snapshot["doc"] as? [String: Any],
-                          let foldedHeadings = snapshot["foldedHeadings"] as? [Int],
-                          let summary = snapshot["summary"] else {
-                        throw CocoaError(.fileReadCorruptFile)
-                    }
-                    source.doc = doc
-                    source.foldedHeadings = foldedHeadings
-                    source.summary = try decode(NoteSummary.self, from: summary)
-                }
-            } catch {
-                showLoadError(error)
-                return
-            }
+        finishEditing { [weak self] in
+            guard let self, let source = notes[id], !deleting.contains(id) else { return }
             let copy = Note(copying: source)
             if !matches(copy) { clearFilters() }
             collapsed.remove("Today")

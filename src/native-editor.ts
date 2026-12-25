@@ -132,12 +132,6 @@ const nativeEditor = {
     active = undefined
     timestamp.textContent = ''
   },
-  snapshot(id: string) {
-    if (id !== active || !editor) return null
-    finishEditing()
-    const doc = editor.state.doc
-    return { doc: doc.toJSON(), foldedHeadings: [...headingFoldsKey.getState(editor.state)!.folded], summary: { id, ...describe(doc) } }
-  },
   finishEditing,
   sendEdits: saves.flush,
   focus() { editor?.focus() },
