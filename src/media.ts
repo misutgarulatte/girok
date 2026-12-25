@@ -282,6 +282,27 @@ export function insertPhotos(view: EditorView, files: File[]) {
   insertFiles(view, files, view.state.selection, readPhoto)
 }
 
+export function replacePhoto(view: EditorView, file: File) {
+  const restore = remember(view)
+  readPhoto(file).then(src => {
+    const target = restore()
+    if (!(target instanceof NodeSelection) || target.node.type !== schema.nodes.image) return
+    view.dispatch(view.state.tr.setSelection(target))
+    insertImage(src, file.name, target.node.attrs.previewSize)(view.state, view.dispatch)
+  }).catch(() => {
+    restore()
+    showUnreadable(view)
+  })
+}
+
+function showUnreadable(view: EditorView) {
+  if (view.isDestroyed) return
+  const status = document.createElement('p')
+  status.role = 'alert'
+  status.textContent = 'The image could not be read. Try inserting it again.'
+  view.dom.after(status)
+}
+
 const savableImage = /^image\/(png|jpeg|gif|webp|avif|bmp)$/
 function pasteFiles(view: EditorView, files: File[], selection = view.state.selection) {
   return insertFiles(view, files.filter(file => savableImage.test(file.type)), selection, readImage)
@@ -295,12 +316,7 @@ function insertFiles(view: EditorView, images: File[], selection: Selection, rea
     if (target) view.dispatch(insertBlocks(view.state.tr, Fragment.from(nodes), target.$from))
   }).catch(() => {
     restore()
-    if (!view.isDestroyed) {
-      const status = document.createElement('p')
-      status.role = 'alert'
-      status.textContent = 'The image could not be read. Try inserting it again.'
-      view.dom.after(status)
-    }
+    showUnreadable(view)
   })
   return true
 }
