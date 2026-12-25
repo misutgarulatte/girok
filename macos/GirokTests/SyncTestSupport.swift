@@ -14,12 +14,19 @@ final class FakeServer: URLProtocol {
     private static var library: String?
     private static var log: [String] = []
     private static var losesReplies = false
-    static let key = "test-key"
+    private static var currentKey = ""
+    static var key: String { locked { currentKey } }
 
     private static func locked<T>(_ action: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
         return action()
+    }
+
+    // Devices from earlier tests go on polling. With a new key, the server turns them away.
+    static func startTest() {
+        locked { currentKey = UUID().uuidString }
+        reset()
     }
 
     static func reset(identified: Bool = true) {
@@ -93,7 +100,7 @@ final class FakeServer: URLProtocol {
         func change(_ id: String, _ note: Stored) -> [String: Any] {
             ["id": id, "rev": note.rev, "token": note.token, "deleted": note.deleted]
         }
-        guard request.value(forHTTPHeaderField: "Authorization") == "Bearer " + key else { return json(401, [String: Any]()) }
+        guard request.value(forHTTPHeaderField: "Authorization") == "Bearer " + currentKey else { return json(401, [String: Any]()) }
         let url = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         let query = Dictionary(uniqueKeysWithValues: (url.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         if url.path == "/api/changes" {

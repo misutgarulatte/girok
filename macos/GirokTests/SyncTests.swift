@@ -6,7 +6,7 @@ final class SyncTests: XCTestCase {
     private var phone: Device!
 
     override func setUp() async throws {
-        FakeServer.reset()
+        FakeServer.startTest()
         mac = Device()
         phone = Device()
         await mac.start()
