@@ -132,19 +132,20 @@ private struct BlockIcon: View {
 }
 
 private struct BlockStyle: Identifiable {
-    let id: String
     let name: String
     let glyph: Glyph
-    let action: String
+    // The editor's names for the style and for the command that applies it.
+    var id: String { name.lowercased() }
+    var action: String { "turnInto" + name }
 
     static let all = [
-        BlockStyle(id: "body", name: "Body", glyph: .text("Aa"), action: "turnIntoBody"),
-        BlockStyle(id: "heading", name: "Heading", glyph: .text("H1"), action: "turnIntoHeading"),
-        BlockStyle(id: "subheading", name: "Subheading", glyph: .text("H2"), action: "turnIntoSubheading"),
-        BlockStyle(id: "math", name: "Math", glyph: .math, action: "turnIntoMath"),
-        BlockStyle(id: "code", name: "Code", glyph: .code, action: "turnIntoCode"),
-        BlockStyle(id: "bullets", name: "Bullets", glyph: .symbol("list.bullet"), action: "turnIntoBullets"),
-        BlockStyle(id: "numbers", name: "Numbers", glyph: .symbol("list.number"), action: "turnIntoNumbers"),
+        BlockStyle(name: "Body", glyph: .text("Aa")),
+        BlockStyle(name: "Heading", glyph: .text("H1")),
+        BlockStyle(name: "Subheading", glyph: .text("H2")),
+        BlockStyle(name: "Math", glyph: .math),
+        BlockStyle(name: "Code", glyph: .code),
+        BlockStyle(name: "Bullets", glyph: .symbol("list.bullet")),
+        BlockStyle(name: "Numbers", glyph: .symbol("list.number")),
     ]
 }
 
