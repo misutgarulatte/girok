@@ -78,7 +78,7 @@ function formulaPreview(root: HTMLElement, editor: () => EditorView | undefined)
 
 // The iPhone app draws the formatting bar. This tells it what applies at the cursor and carries out its buttons.
 export function mountNativeFormat(editor: () => EditorView | undefined) {
-  const post = (message: object) => window.webkit?.messageHandlers?.editor?.postMessage(message)
+  const post = (message: object) => window.webkit.messageHandlers.editor.postMessage(message)
   const root = document.createElement('div')
   root.id = 'format-tools'
   root.innerHTML = `

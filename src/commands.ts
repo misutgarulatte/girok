@@ -1,6 +1,6 @@
 import { insertTabAtEdge } from './block-edge.ts'
 import { selectProgressively } from './selection.ts'
-import { editLink, insertImageDialog, openLink, removeLink } from './media.ts'
+import { editLink, insertImageDialog, openLink } from './media.ts'
 import type { Attrs, Mark, MarkType, Node, NodeType } from 'prosemirror-model'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import type { Command, EditorState, Transaction } from 'prosemirror-state'
@@ -285,7 +285,6 @@ export const commands = {
   editLink,
   openLink,
   insertImage: insertImageDialog,
-  removeLink,
   toggleBold: toggleInlineMark(schema.marks.strong),
   toggleItalic: toggleInlineMark(schema.marks.em),
   toggleBlockAlignment,
@@ -310,8 +309,6 @@ export const commands = {
   insertTableRow,
   deleteTableRow,
   nextTableCell,
-  previousTableCell,
-  tableCellBelow,
   indentList,
   outdentList,
   tab: chainCommands(nextTableCell, insertTabAtEdge, indentList, insertTab),

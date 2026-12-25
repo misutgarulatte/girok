@@ -24,7 +24,7 @@ test('tags include headings, formatted text, cells and lists, and exclude code, 
   ])
   const committed = finishTags(EditorState.create({ doc }).tr).doc
   const tags = tagsIn(committed)
-  assert.deepEqual(tagNames(tags), ['#heading', '#subheading', '#기도-모임', '#list', '#header', '#cell'])
+  assert.deepEqual(tagNames(committed), ['#heading', '#subheading', '#기도-모임', '#list', '#header', '#cell'])
   for (const tag of tags) assert.equal(committed.textBetween(tag.from, tag.to), tag.text)
 })
 
@@ -62,23 +62,23 @@ test('drafts stay plain, separated words commit, and Backspace deletes an atom i
   assert.equal(tagCompletion(state, []), null)
   view.dispatch(state.tr.insertText(' '))
   const saved = state.doc
-  assert.deepEqual(tagNames(tagsIn(saved)), ['#기도_모임-2026'])
+  assert.deepEqual(tagNames(saved), ['#기도_모임-2026'])
   assert.ok(schema.nodeFromJSON(saved.toJSON()).eq(saved))
   assert.equal(backspace(), false)
   view.dispatch(state.tr.delete(state.selection.from - 1, state.selection.from))
   assert.equal(backspace(), true)
   assert.equal(state.doc.lastChild!.textContent, '')
   assert.equal(undo(state, view.dispatch), true)
-  assert.deepEqual(tagNames(tagsIn(state.doc)), ['#기도_모임-2026'])
+  assert.deepEqual(tagNames(state.doc), ['#기도_모임-2026'])
 })
 
 test('moving away commits the draft and punctuation stays outside the tag', () => {
   const doc = n.doc.create(null, [n.title.create(), n.paragraph.create()])
   let state = EditorState.create({ doc, plugins: [tagSuggestions(() => [])], selection: TextSelection.create(doc, 3) })
   state = state.apply(state.tr.insertText('#café, #연구_1'))
-  assert.deepEqual(tagNames(tagsIn(state.doc)), ['#café'])
+  assert.deepEqual(tagNames(state.doc), ['#café'])
   state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 1)))
-  assert.deepEqual(tagNames(tagsIn(state.doc)), ['#café', '#연구_1'])
+  assert.deepEqual(tagNames(state.doc), ['#café', '#연구_1'])
   assert.equal(state.doc.lastChild!.child(1).text, ', ')
 })
 
@@ -88,7 +88,7 @@ test('applying inline code to a committed tag keeps its text and removes it from
   let state = EditorState.create({ doc, plugins: [tagSuggestions(() => [])] })
   const [{ from, to }] = tagsIn(doc)
   state = state.apply(state.tr.addMark(from, to, schema.marks.code.create()))
-  assert.deepEqual(tagNames(tagsIn(state.doc)), [])
+  assert.deepEqual(tagNames(state.doc), [])
   assert.equal(state.doc.lastChild!.firstChild!.type, n.text)
   assert.equal(state.doc.lastChild!.textContent, '#topic')
   assert.ok(schema.marks.code.isInSet(state.doc.lastChild!.firstChild!.marks))

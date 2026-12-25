@@ -1,6 +1,5 @@
 import type { Node } from 'prosemirror-model'
-
-type NodeJSON = ReturnType<Node['toJSON']>
+import type { NoteJSON } from './note-document.ts'
 
 const delay = 1000
 
@@ -39,10 +38,10 @@ export function groupedSaves(send: () => void) {
 // Swift keeps every image it's given, so each one crosses over once and later edits only name it.
 export function imageSender() {
   const names = new Map<string, string>()
-  return (doc: Node): { doc: NodeJSON; images?: Record<string, string> } => {
+  return (doc: Node): { doc: NoteJSON; images?: Record<string, string> } => {
     const images: Record<string, string> = {}
     let found = false
-    const replace = (node: NodeJSON) => {
+    const replace = (node: NoteJSON) => {
       const src = node.type === 'image' && node.attrs.src
       if (src && src.startsWith('data:')) {
         found = true

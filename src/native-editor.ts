@@ -11,7 +11,7 @@ import { groupedSaves, imageSender } from './native-saves'
 import { notePreview, readNoteDocument } from './note-document'
 import type { NoteJSON } from './note-document'
 import { schema } from './schema'
-import { finishTags, tagKey, tagNames, tagsIn, tagSuggestions } from './tags'
+import { finishTags, tagKey, tagNames, tagSuggestions } from './tags'
 import { tapCaret } from './tap-caret'
 import { plainTyping } from './touch-commands'
 import 'katex/dist/katex.min.css'
@@ -31,7 +31,7 @@ function describe(doc: Node) {
   return {
     title: doc.firstChild!.textContent.trim(),
     preview: notePreview(doc),
-    tags: tagNames(tagsIn(doc)).map(name => ({ key: tagKey(name), name })),
+    tags: tagNames(doc).map(name => ({ key: tagKey(name), name })),
   }
 }
 
@@ -51,7 +51,7 @@ const sendImages = imageSender()
 const saves = groupedSaves(() => {
   if (!editor || !active) return
   const { state } = editor
-  window.webkit?.messageHandlers?.editor?.postMessage({
+  window.webkit.messageHandlers.editor.postMessage({
     id: active, ...sendImages(state.doc), foldedHeadings: [...headingFoldsKey.getState(state)!.folded],
     modified: timestamp.dateTime, ...describe(state.doc),
   })
@@ -105,7 +105,7 @@ const nativeEditor = {
       if (editor && active) {
         finishEditing()
         // Swift sends its tag list before the outgoing caret's tag is committed.
-        otherTags = [...new Set([...tags, ...tagNames(tagsIn(editor.state.doc))])]
+        otherTags = [...new Set([...tags, ...tagNames(editor.state.doc)])]
         states.set(active, { state: editor.state, modified: timestamp.dateTime })
         editor.destroy()
       }
@@ -182,7 +182,7 @@ const nativeEditor = {
 
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { editor?: { postMessage(message: unknown): void } } }
+    webkit: { messageHandlers: { editor: { postMessage(message: unknown): void } } }
     girokEditor: typeof nativeEditor
   }
 }
