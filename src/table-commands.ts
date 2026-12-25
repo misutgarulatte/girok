@@ -35,6 +35,7 @@ function rowPosition({ table, start }: TableContext, row: number) {
   return pos
 }
 
+// The library's own addRow and removeRow lose cells beside a merged one, so these two take their place.
 function insertRow(tr: Transaction, context: TableContext, row: number) {
   const { table, start, map } = context
   const reference = rowIsHeader(map, table, row - 1) ? row : row - 1
