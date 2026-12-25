@@ -307,7 +307,8 @@ button, input { font: inherit; }
   font-size: var(--type-callout);
   line-height: var(--line-callout);
   color: #262626;
-  background: #eeb323;
+  /* The same as activeTagBackground in the apps. */
+  background: rgb(255 204 0 / 28%);
   font-weight: normal;
   font-style: normal;
 }

@@ -108,20 +108,9 @@ private struct LibraryView: View {
         return List {
             if !tags.isEmpty {
                 Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            if !library.filters.isEmpty {
-                                Button { library.clearFilters() } label: {
-                                    Label("Clear Filters", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                            }
-                            TagFilterButtons(library: library, tags: tags)
-                        }
-                    }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    tagRow(tags)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
             }
             ForEach(groups) { group in
@@ -141,6 +130,32 @@ private struct LibraryView: View {
                 } else {
                     ContentUnavailableView("No Matching Notes", systemImage: "tag")
                 }
+            }
+        }
+    }
+
+    private func tagRow(_ tags: [NoteTag]) -> some View {
+        // Active filters come first, so it's always clear why notes are hidden.
+        let active = tags.filter { library.filters[$0.id] != nil }
+        let others = tags.filter { library.filters[$0.id] == nil }
+        return ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if !library.filters.isEmpty {
+                        Button { library.clearFilters() } label: {
+                            Label("Clear Filters", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+                    TagFilterButtons(library: library, tags: active + others)
+                }
+                .id("tags")
+                .animation(.default, value: library.filters)
+            }
+            .onChange(of: library.filters) {
+                // Follow the tapped tag to the front.
+                withAnimation { scroll.scrollTo("tags", anchor: .leading) }
             }
         }
     }
