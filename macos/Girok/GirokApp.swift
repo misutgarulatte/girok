@@ -1,9 +1,33 @@
 import AppKit
 import SwiftUI
 
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var library: NoteLibrary?
+    private var quitting = false
+
+    // The editor holds the last second of typing, so collect it before quitting.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let library, library.ready, !quitting else { return .terminateNow }
+        quitting = true
+        let finish = { @MainActor [self] in
+            guard quitting else { return }
+            quitting = false
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        library.finishEditing(completion: finish)
+        // An editor that has stopped responding shouldn't keep the app open.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            finish()
+        }
+        return .terminateLater
+    }
+}
+
 @main
 struct GirokApp: App {
     @Environment(\.openWindow) private var openWindow
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var library = NoteLibrary()
 
     var body: some Scene {
@@ -33,6 +57,7 @@ struct GirokApp: App {
             } message: {
                 Text(library.deleteError ?? "")
             }
+            .onAppear { delegate.library = library }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 library.updateToday()
             }

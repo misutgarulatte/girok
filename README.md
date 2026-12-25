@@ -24,7 +24,7 @@ In the macOS sidebar, Control-click a note for **Pin** or **Unpin**, **New Note*
 
 Type a tag such as `#reading` or `#기도-모임` in the body of a note. In the sidebar, click a tag once to include it, twice to exclude it, and a third time to clear the filter.
 
-The app stores one JSON file per saved note in `~/Library/Application Support/Girok/`. If you set `XDG_DATA_HOME` to an absolute path, it uses `$XDG_DATA_HOME/girok/` instead.
+The app stores one JSON file per saved note in `~/Library/Application Support/Girok/`, and the images embedded in notes in its `images` folder. If you set `XDG_DATA_HOME` to an absolute path, it uses `$XDG_DATA_HOME/girok/` instead.
 
 Hover over a heading or subheading and click the gutter chevron to fold its section. Click the right-pointing chevron to expand it again.
 

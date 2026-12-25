@@ -1,6 +1,72 @@
 import AppKit
 import Combine
+import CryptoKit
 import Foundation
+
+// Replaces the address of every image in a document.
+private func mapImages(_ node: [String: Any], _ transform: (String) throws -> String) rethrows -> [String: Any] {
+    var node = node
+    if node["type"] as? String == "image", var attrs = node["attrs"] as? [String: Any], let src = attrs["src"] as? String {
+        attrs["src"] = try transform(src)
+        node["attrs"] = attrs
+    } else if let content = node["content"] as? [[String: Any]] {
+        node["content"] = try content.map { try mapImages($0, transform) }
+    }
+    return node
+}
+
+// Embedded images are saved once each, in files named after their contents. Everywhere else, including
+// in memory and on the sync server, a note contains its images.
+private struct ImageFolder {
+    private static let scheme = "girok-image:"
+    private static let types: Set = ["png", "jpeg", "gif", "webp", "avif", "bmp"]
+    private let url: URL
+
+    init(in folder: URL) { url = folder.appendingPathComponent("images", isDirectory: true) }
+
+    func store(_ src: String) throws -> String {
+        guard src.hasPrefix("data:image/"), let comma = src.firstIndex(of: ",") else { return src }
+        let header = src[..<comma]
+        let type = String(header.dropFirst("data:image/".count).prefix { $0 != ";" })
+        guard Self.types.contains(type), header == "data:image/\(type);base64" else { return src }
+        let name = SHA256.hash(data: Data(src.utf8)).map { String(format: "%02x", $0) }.joined() + "." + type
+        let file = url.appendingPathComponent(name)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            let encoded = String(src[src.index(after: comma)...])
+            // Sync compares notes by their text, so an image that wouldn't read back the same stays in the note.
+            guard let data = Data(base64Encoded: encoded), data.base64EncodedString() == encoded else { return src }
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+        }
+        return Self.scheme + name
+    }
+
+    // The name of the file that a saved address refers to, if any.
+    static func name(_ src: String) throws -> String? {
+        guard src.hasPrefix(scheme) else { return nil }
+        let name = String(src.dropFirst(scheme.count))
+        guard !name.contains("/"), types.contains((name as NSString).pathExtension) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return name
+    }
+
+    func read(_ name: String) throws -> String {
+        let data = try Data(contentsOf: url.appendingPathComponent(name))
+        return "data:image/\((name as NSString).pathExtension);base64," + data.base64EncodedString()
+    }
+
+    func removeAll(except used: Set<String>) {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where !used.contains(file.lastPathComponent) {
+            // Another running copy of Girok may have written a recent one for a note it's about to save.
+            guard let saved = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  saved < .now.addingTimeInterval(-86_400) else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}
 
 private final class NoteStorage: NSObject {
     private let queue = DispatchQueue(label: "com.girok.app.notes")
@@ -41,14 +107,22 @@ private final class NoteStorage: NSObject {
             // Losing this file is harmless: the next sync compares every note again.
             let state = (try? JSONDecoder().decode(SyncState.self, from: Data(contentsOf: stateURL))) ?? SyncState()
             let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            let images = ImageFolder(in: folder)
+            var used: Set<String> = []
             let notes = try urls.filter { $0.pathExtension == "json" }.map { url in
                 let value = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
-                guard let record = value as? [String: Any], let note = Note(record: record),
+                guard let record = value as? [String: Any], var note = Note(record: record),
                       note.id == url.deletingPathExtension().lastPathComponent else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
+                note.doc = try mapImages(note.doc) { src in
+                    guard let name = try ImageFolder.name(src) else { return src }
+                    used.insert(name)
+                    return try images.read(name)
+                }
                 return note
             }
+            images.removeAll(except: used)
             return (notes, state)
         }, completion: completion)
     }
@@ -61,15 +135,19 @@ private final class NoteStorage: NSObject {
 
     func save(_ note: Note, completion: @escaping (Result<Void, Error>) -> Void) {
         perform({ folder in
+            var note = note
+            note.doc = try mapImages(note.doc, ImageFolder(in: folder).store)
             let data = try JSONSerialization.data(withJSONObject: note.record)
             try data.write(to: folder.appendingPathComponent(note.id + ".json"), options: .atomic)
         }, completion: completion)
     }
 
-    func trash(_ id: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    func trash(_ note: Note, completion: @escaping (Result<Void, Error>) -> Void) {
         perform({ folder in
-            let url = folder.appendingPathComponent(id + ".json")
+            let url = folder.appendingPathComponent(note.id + ".json")
             if FileManager.default.fileExists(atPath: url.path) {
+                // Put the images back, so the file in the Trash is complete.
+                try JSONSerialization.data(withJSONObject: note.record).write(to: url, options: .atomic)
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             }
         }, completion: completion)
@@ -168,6 +246,8 @@ final class NoteLibrary: ObservableObject {
     private var deleting: Set<String> = []
     private var recent: [String] = []
     private var historyIndex = -1
+    // Images the editor has sent, by the names it uses for them.
+    private var editorImages: [String: String] = [:]
 
     init() {
         editor.onReady = { [weak self] in self?.loadNotes() }
@@ -297,7 +377,7 @@ final class NoteLibrary: ObservableObject {
         case .exclude: filter = nil
         }
         filters[tag.id] = filter
-        editor.call("window.girokEditor.finishEditing()") { [weak self] _ in
+        finishEditing { [weak self] in
             guard let self, filters[tag.id] == filter else { return }
             if let selected, let current = notes[selected], !matches(current),
                let next = sorted.first(where: matches) {
@@ -409,10 +489,13 @@ final class NoteLibrary: ObservableObject {
 
     private func update(from edit: [String: Any]) {
         var metadata = edit
-        guard let doc = metadata.removeValue(forKey: "doc") as? [String: Any],
+        let images = metadata.removeValue(forKey: "images") as? [String: String]
+        if let images { editorImages.merge(images) { $1 } }
+        guard var doc = metadata.removeValue(forKey: "doc") as? [String: Any],
               let foldedHeadings = metadata.removeValue(forKey: "foldedHeadings") as? [Int],
               let summary = try? decode(NoteSummary.self, from: metadata), var note = notes[summary.id],
               let modified = edit["modified"] as? String, let date = Note.date(modified) else { return }
+        if images != nil { doc = mapImages(doc) { editorImages[$0] ?? $0 } }
         note.doc = doc
         note.foldedHeadings = foldedHeadings
         note.summary = summary
@@ -425,6 +508,11 @@ final class NoteLibrary: ObservableObject {
         guard var note = notes[id], !deleting.contains(id) else { return }
         note.pinned.toggle()
         persist(note)
+    }
+
+    // Edits that the editor was still holding have arrived by the time this completes.
+    func finishEditing(completion: @escaping @MainActor () -> Void) {
+        editor.call("window.girokEditor?.finishEditing()") { _ in completion() }
     }
 
     private func persist(_ value: Note) {
@@ -451,17 +539,21 @@ final class NoteLibrary: ObservableObject {
     }
 
     func trash(_ id: String) {
-        guard let note = notes[id], !deleting.contains(id) else { return }
+        guard notes[id] != nil, !deleting.contains(id) else { return }
         if draft == id { remove(id); return }
         deleting.insert(id)
-        storage.trash(id) { [weak self] result in
+        finishEditing { [weak self] in
             guard let self else { return }
-            deleting.remove(id)
-            if case .failure(let error) = result {
-                deleteError = error.localizedDescription
-            } else if notes[id]?.version == note.version {
-                remove(id)
-                sync.deleted(id)
+            guard let note = notes[id] else { deleting.remove(id); return }
+            storage.trash(note) { [weak self] result in
+                guard let self else { return }
+                deleting.remove(id)
+                if case .failure(let error) = result {
+                    deleteError = error.localizedDescription
+                } else if notes[id]?.version == note.version {
+                    remove(id)
+                    sync.deleted(id)
+                }
             }
         }
     }
@@ -538,7 +630,7 @@ extension NoteLibrary: SyncHost {
 
     func drop(_ note: Note, state: @escaping @MainActor () -> SyncState) async -> Bool {
         await whenReplaceable(note, with: nil) { [self] in
-            storage.trash(note.id) { _ in }
+            storage.trash(note) { _ in }
             storage.save(state())
             remove(note.id)
         }

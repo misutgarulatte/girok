@@ -6,6 +6,7 @@ import { commands } from './commands'
 import type { CommandName } from './commands'
 import { headingFoldsKey } from './heading-folds'
 import { notePreview, readNoteDocument } from './library'
+import { groupedSaves, imageSender } from './native-saves'
 import { handleNoteZoom, mountNoteEditor } from './note-editor'
 import { finishTags, tagKey, tagNames, tagsIn } from './tags'
 
@@ -30,16 +31,26 @@ function setTimestamp(modified: string) {
   timestamp.textContent = timeFormat.format(new Date(modified))
 }
 
+const sendImages = imageSender()
+const saves = groupedSaves(() => {
+  if (!editor || !active) return
+  const { state } = editor
+  window.webkit?.messageHandlers?.editor?.postMessage({
+    id: active, ...sendImages(state.doc), foldedHeadings: [...headingFoldsKey.getState(state)!.folded],
+    modified: timestamp.dateTime, ...describe(state.doc),
+  })
+})
+
+// Also hands Swift any edit that's still waiting.
 function finishEditing() {
   editor?.dispatch(finishTags(editor.state.tr))
+  saves.flush()
 }
 
-function mount(id: string, doc: Node, foldedHeadings: number[], cached?: EditorState) {
-  editor = mountNoteEditor(doc, foldedHeadings, cached, () => otherTags, (updated, folds, contentChanged) => {
+function mount(doc: Node, foldedHeadings: number[], cached?: EditorState) {
+  editor = mountNoteEditor(doc, foldedHeadings, cached, () => otherTags, (_doc, _folds, contentChanged) => {
     if (contentChanged) setTimestamp(new Date().toISOString())
-    window.webkit?.messageHandlers?.editor?.postMessage({
-      id, doc: updated.toJSON(), foldedHeadings: folds, modified: timestamp.dateTime, ...describe(updated),
-    })
+    saves.edited()
   })
 }
 
@@ -61,7 +72,8 @@ const nativeEditor = {
       }
       active = id
       states.delete(id)
-      mount(id, doc, foldedHeadings, cached?.state)
+      saves.clear()
+      mount(doc, foldedHeadings, cached?.state)
       note.scrollTop = 0
       setTimestamp(cached?.modified ?? modified)
     }
@@ -71,6 +83,10 @@ const nativeEditor = {
   replace(id: string, expected: string, json: ReturnType<Node['toJSON']> | null, foldedHeadings: number[], modified: string) {
     const view = id === active ? editor : undefined
     if (view && (view.composing || document.querySelector('dialog[open]'))) return false
+    if (view && saves.waiting) {
+      saves.flush()
+      return false
+    }
     const held = view ? timestamp.dateTime : states.get(id)?.modified
     // Swift's dates can be off by a millisecond.
     if (held && Math.abs(Date.parse(held) - Date.parse(expected)) > 2) return false
@@ -90,7 +106,7 @@ const nativeEditor = {
     const focused = view.hasFocus()
     const { head } = view.state.selection
     view.destroy()
-    mount(id, doc, foldedHeadings)
+    mount(doc, foldedHeadings)
     const { state } = editor!
     editor!.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(Math.min(head, state.doc.content.size)))))
     if (focused) editor!.focus()
@@ -101,6 +117,7 @@ const nativeEditor = {
     states.delete(id)
     otherTags = tags
     if (active !== id) return
+    saves.clear()
     editor?.destroy()
     editor = undefined
     active = undefined
@@ -131,6 +148,9 @@ declare global {
 }
 
 window.girokEditor = nativeEditor
+// Timers slow down or stop in the background.
+window.addEventListener('blur', saves.flush)
+document.addEventListener('visibilitychange', saves.flush)
 document.addEventListener('keydown', event => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.defaultPrevented ||
       event.isComposing || document.querySelector('dialog[open]')) return
