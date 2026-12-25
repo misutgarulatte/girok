@@ -273,9 +273,14 @@ final class NoteSync: ObservableObject {
         for id in host.syncableNotes.map(\.id) {
             try await attempt {
                 guard let note = host.note(id), try changed(note, since: state.entries[id]) else { return true }
+                let title = note.summary.title.isEmpty ? "Untitled" : note.summary.title
+                // The server may still have the whole note.
+                guard !note.lacksImage else {
+                    throw SyncFailure(message: "“\(title)” is missing an image. Replace or delete the image to sync the note.",
+                                      oneNote: true)
+                }
                 let body = try JSONSerialization.data(withJSONObject: note.record)
                 guard body.count <= Self.maxNoteBytes else {
-                    let title = note.summary.title.isEmpty ? "Untitled" : note.summary.title
                     throw SyncFailure(message: "“\(title)” is too large to sync.", oneNote: true)
                 }
                 return try await publish(id, note: note, body: body, account, host)

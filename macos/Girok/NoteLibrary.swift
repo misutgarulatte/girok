@@ -18,7 +18,7 @@ private func mapImages(_ node: [String: Any], _ transform: (String) throws -> St
 // Embedded images are saved once each, in files named after their contents. Everywhere else, including
 // in memory and on the sync server, a note contains its images.
 private struct ImageFolder {
-    private static let scheme = "girok-image:"
+    static let scheme = "girok-image:"
     private static let types: Set = ["png", "jpeg", "gif", "webp", "avif", "bmp"]
     private let url: URL
 
@@ -118,7 +118,8 @@ private final class NoteStorage: NSObject {
                 note.doc = try mapImages(note.doc) { src in
                     guard let name = try ImageFolder.name(src) else { return src }
                     used.insert(name)
-                    return try images.read(name)
+                    // Without its image a note still opens, and keeps the address in case the file comes back.
+                    return (try? images.read(name)) ?? src
                 }
                 return note
             }
@@ -185,6 +186,15 @@ struct Note: Identifiable {
     var summary: NoteSummary
     var version = 0
     var timestamp: String { modified.formatted(Self.iso) }
+    // The file of one of its images couldn't be read.
+    var lacksImage: Bool {
+        var lacks = false
+        _ = mapImages(doc) { src in
+            if src.hasPrefix(ImageFolder.scheme) { lacks = true }
+            return src
+        }
+        return lacks
+    }
 
     var record: [String: Any] {
         ["id": id, "modified": timestamp, "pinned": pinned, "doc": doc, "foldedHeadings": foldedHeadings]

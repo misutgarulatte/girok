@@ -1,4 +1,4 @@
-import { imageURL, linkURL } from './urls.ts'
+import { imageURL, linkURL, savedImage } from './urls.ts'
 import { Schema } from 'prosemirror-model'
 import type { Node } from 'prosemirror-model'
 import { tableNodes } from 'prosemirror-tables'
@@ -135,7 +135,7 @@ export const schema = new Schema({
     image: {
       group: 'block', draggable: true,
       attrs: {
-        src: { validate: (value: unknown) => { if (typeof value !== 'string' || !imageURL(value)) throw new RangeError('Invalid image URL') } },
+        src: { validate: (value: unknown) => { if (typeof value !== 'string' || !(imageURL(value) || savedImage.test(value))) throw new RangeError('Invalid image URL') } },
         alt: { default: '', validate: 'string' },
         title: { default: null, validate: 'string|null' },
         align: alignment,

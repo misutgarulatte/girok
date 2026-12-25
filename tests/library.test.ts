@@ -39,3 +39,10 @@ test('saved tag and link leaves preserve their labels in note previews', () => {
   assert.equal(notePreview(doc), '#topic Read more')
   assert.ok(readNoteDocument(doc.toJSON()).eq(doc))
 })
+
+test('a note whose image file is missing still opens', () => {
+  const doc = (src: string) => ({ type: 'doc', content: [{ type: 'title' }, { type: 'image', attrs: { src } }] })
+  const saved = `girok-image:${'0a'.repeat(32)}.png`
+  assert.equal(readNoteDocument(doc(saved)).child(1).attrs.src, saved)
+  assert.throws(() => readNoteDocument(doc('girok-image:0')))
+})
