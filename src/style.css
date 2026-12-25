@@ -291,7 +291,6 @@ button, input { font: inherit; }
   .ProseMirror-focused img[data-caret-side] { animation: image-caret-blink 1s step-end infinite; }
 }
 .ProseMirror :is(.note-tag, .math, a[href]).ProseMirror-selectednode { background: var(--selection-bg); color: var(--selection-text); }
-.ProseMirror img.ProseMirror-selectednode { filter: sepia(.5) saturate(1.5) hue-rotate(165deg) brightness(.88); }
 .media-dialog { border: 1px solid #ccc; border-radius: 20px; padding: var(--space-24); width: min(420px, calc(100vw - 32px)); background: #f7f7f8; color: inherit; box-shadow: 0 12px 36px #0003; }
 .media-dialog::backdrop { background: #0003; }
 .media-dialog h2 { margin: 0 0 var(--space-16); text-align: center; font-size: var(--type-body); line-height: var(--line-body); font-weight: 600; }
