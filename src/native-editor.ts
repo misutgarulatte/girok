@@ -1,16 +1,23 @@
-import { TextSelection } from 'prosemirror-state'
-import type { EditorState } from 'prosemirror-state'
-import type { EditorView } from 'prosemirror-view'
+import { EditorState, TextSelection } from 'prosemirror-state'
+import { EditorView } from 'prosemirror-view'
 import type { Node } from 'prosemirror-model'
 import { commands } from './commands'
 import type { CommandName } from './commands'
+import { editorPlugins } from './editor'
 import { headingFoldsKey } from './heading-folds'
+import { mathNodeView } from './math-view'
 import { mountNativeFormat } from './native-format'
 import { groupedSaves, imageSender } from './native-saves'
 import { notePreview, readNoteDocument } from './note-document'
 import type { NoteJSON } from './note-document'
-import { handleNoteZoom, mountNoteEditor } from './note-editor'
-import { finishTags, tagKey, tagNames, tagsIn } from './tags'
+import { schema } from './schema'
+import { finishTags, tagKey, tagNames, tagsIn, tagSuggestions } from './tags'
+import { tapCaret } from './tap-caret'
+import { plainTyping } from './touch-commands'
+import 'katex/dist/katex.min.css'
+import 'prosemirror-tables/style/tables.css'
+import 'prosemirror-view/style/prosemirror.css'
+import './style.css'
 
 const note = document.querySelector<HTMLElement>('.note')!
 const timestamp = note.querySelector('time')!
@@ -34,7 +41,8 @@ function setTimestamp(modified: string) {
 }
 
 let format: ReturnType<typeof mountNativeFormat> | undefined
-if (matchMedia('(pointer: coarse)').matches) {
+const touch = matchMedia('(pointer: coarse)').matches
+if (touch) {
   document.body.classList.add('touch-editor')
   format = mountNativeFormat(() => editor)
 }
@@ -49,6 +57,10 @@ const saves = groupedSaves(() => {
   })
 })
 
+// The formatting bar on touchscreens floats over the end of the note.
+const barMargin = { top: 5, right: 5, left: 5,
+  get bottom() { return (document.querySelector<HTMLElement>('#format-float')?.offsetHeight || 48) + 24 } }
+
 // Also hands Swift any edit that's still waiting.
 function finishEditing() {
   editor?.dispatch(finishTags(editor.state.tr))
@@ -56,10 +68,28 @@ function finishEditing() {
 }
 
 function mount(doc: Node, foldedHeadings: number[], cached?: EditorState) {
-  editor = mountNoteEditor(doc, foldedHeadings, cached, () => otherTags, (_doc, _folds, contentChanged) => {
-    if (contentChanged) setTimestamp(new Date().toISOString())
-    saves.edited()
-  }, () => format?.update())
+  let state = cached
+  if (!state) {
+    state = EditorState.create({ schema, doc, plugins: [tagSuggestions(() => otherTags), ...editorPlugins()] })
+    for (const pos of foldedHeadings) state = state.apply(state.tr.setMeta(headingFoldsKey, pos))
+  }
+  editor = new EditorView(document.querySelector('#editor')!, {
+    state,
+    ...(touch ? { scrollMargin: barMargin, scrollThreshold: barMargin, plugins: [plainTyping, tapCaret] } : {}),
+    nodeViews: { math_inline: mathNodeView, math_block: mathNodeView },
+    // iOS would leave Shift on when a formula or code starts, so there are no automatic capitals anywhere.
+    attributes: { autocapitalize: 'none', role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true',
+      'aria-description': 'Press Escape to move focus out of the editor.', spellcheck: 'true' },
+    dispatchTransaction(this: EditorView, tr) {
+      const previous = this.state
+      const state = previous.apply(tr)
+      this.updateState(state)
+      format?.update()
+      const contentChanged = state.doc !== previous.doc
+      if (contentChanged) setTimestamp(new Date().toISOString())
+      if (contentChanged || headingFoldsKey.getState(state)!.folded !== headingFoldsKey.getState(previous)!.folded) saves.edited()
+    },
+  })
   format?.update()
 }
 
@@ -161,8 +191,12 @@ window.girokEditor = nativeEditor
 // Timers slow down or stop in the background.
 window.addEventListener('blur', saves.flush)
 document.addEventListener('visibilitychange', saves.flush)
+let zoomPercent = 100
 document.addEventListener('keydown', event => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.defaultPrevented ||
-      event.isComposing || document.querySelector('dialog[open]')) return
-  handleNoteZoom(event)
+      event.isComposing || !['+', '=', '-', '0'].includes(event.key) || document.querySelector('dialog[open]')) return
+  event.preventDefault()
+  if (event.key === '0') zoomPercent = 100
+  else zoomPercent = Math.max(50, Math.min(200, zoomPercent + (event.key === '-' ? -10 : 10)))
+  document.querySelector<HTMLElement>('.note-content')!.style.setProperty('zoom', String(zoomPercent / 100))
 })
